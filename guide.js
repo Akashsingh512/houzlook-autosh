@@ -1,0 +1,187 @@
+// Setup guide shown in the dashboard "Guide" tab. Plain data + one render function.
+const REPO = () => (S && S.settings && S.settings.repo) || 'Akashsingh512/houzlook-autosh';
+const L = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t || u}</a>`;
+const CP = (t, label = 'Copy') => `<button class="btn sec cp" data-t="${String(t).replace(/"/g, '&quot;')}">${label}</button>`;
+
+const GUIDE = () => [
+ {id:'need', title:'0 · What you need before starting', html:`
+  <p>Everything below is free. Have these ready:</p>
+  <ul>
+   <li>A <b>Windows PC</b> (only used to add/schedule posts — posting itself happens in the cloud, the PC can be off).</li>
+   <li>A <b>Facebook Page</b> (e.g. Houzlook) and an <b>Instagram account</b>.</li>
+   <li>A <b>Facebook profile that is an admin of that Page</b> (Full control).</li>
+   <li>A <b>Meta Business Portfolio</b> at ${L('https://business.facebook.com')} that owns the Page. Needed for a token that never expires.</li>
+   <li><b>A second admin</b> in that Business Portfolio. Meta requires another admin to approve the first system-user token.</li>
+   <li>A <b>GitHub account</b> that has access to the repo <b>${REPO()}</b>.</li>
+  </ul>
+  <p class="muted">Never share tokens in chats or screenshots. Anyone with the token can post as your Page.</p>`},
+
+ {id:'pc', title:'1 · Prepare this PC (one time)', html:`
+  <ol>
+   <li>Install <b>Python 3.10 or newer</b> from ${L('https://www.python.org/downloads/')}. On the first screen tick <b>“Add python.exe to PATH”</b>.</li>
+   <li>Install <b>Git</b>: ${L('https://git-scm.com/download/win')} (all defaults are fine).</li>
+   <li>Install the <b>GitHub CLI</b>: ${L('https://cli.github.com')} (default options).</li>
+   <li>Open <b>PowerShell</b> and run these one by one:<br>
+     <code>pip install requests tzdata</code> ${CP('pip install requests tzdata')}<br>
+     <code>gh auth login</code> ${CP('gh auth login')} — choose GitHub.com → HTTPS → “Login with a web browser”, then sign in.</li>
+   <li>Close and re-open PowerShell, then check: <code>python --version</code>, <code>git --version</code>, <code>gh auth status</code> — all three must print something without errors.</li>
+  </ol>`},
+
+ {id:'github', auto:'github', title:'2 · GitHub (uses the shared repo — nothing to create)', html:`
+  <p>The whole project lives in <b>${REPO()}</b>. You do <b>not</b> make a new repo.</p>
+  <ol>
+   <li>Ask the repo owner to add your GitHub account: repo → <b>Settings → Collaborators → Add people</b> (Write access). Accept the e-mail invitation.</li>
+   <li>Get the project onto this PC: <code>gh repo clone ${REPO()}</code> ${CP('gh repo clone ' + REPO())}</li>
+   <li>Open the project folder and double-click <b>Open Dashboard.bat</b>. The dashboard opens at <code>http://127.0.0.1:8765</code>.</li>
+   <li>Go to <b>Settings</b>. Step 1 must say <b>“Connected to ${REPO()}”</b>. This step turns green here automatically when it is.</li>
+  </ol>
+  <p class="muted"><b>Why is the repo public?</b> Meta downloads your photos/videos from GitHub's public link. Media is deleted from the repo right after it is posted, but until then anyone with the link could see it — don't queue anything confidential far in advance.</p>
+  <p class="muted"><b>Where do the secrets live?</b> Token and IDs are stored as encrypted GitHub “Actions secrets” (repo → Settings → Secrets and variables → Actions). Not on this PC, not in any file.</p>`},
+
+ {id:'ig', title:'3 · Make Instagram ready (Business/Creator + linked to the Page)', html:`
+  <ol>
+   <li>Instagram app → <b>Settings → Account type and tools → Switch to professional account</b> → choose <b>Business</b> (or Creator). A personal account cannot be posted to by the API.</li>
+   <li>Link it to the Facebook Page: on Facebook open the <b>Page → Settings → Linked accounts → Instagram → Connect</b> and log in. (Or Instagram → Settings → Account Center → add the Page.)</li>
+   <li>Check: on the Page, <b>Settings → Linked accounts</b> shows your Instagram handle.</li>
+  </ol>`},
+
+ {id:'bm', title:'4 · Put the Page and Instagram inside your Business Portfolio', html:`
+  <ol>
+   <li>Go to ${L('https://business.facebook.com/latest/settings')} and pick your Business Portfolio (top-left).</li>
+   <li><b>Accounts → Pages → Add</b>. Choose <b>“Add a Page”</b> (if you own it) and pick the Page. Make sure you (and later the system user) have <b>Full control</b>.</li>
+   <li><b>Accounts → Instagram accounts → Add</b> and connect the Instagram account.</li>
+   <li>Write down the two IDs shown in these lists (click the item):
+     <b>Page ID</b> and <b>Instagram account ID</b>. Alternative for the Page ID: Page → <b>About → Page transparency</b>.</li>
+  </ol>
+  <p class="muted">In this project: Page ID <code>209263659250965</code> (Houzlook), Instagram ID <code>17841403159248378</code> (@houzlook). New users with the same Page can reuse these.</p>`},
+
+ {id:'app', title:'5 · Create the Meta app (or use the existing “app to post”)', html:`
+  <p>The shared app already exists: <b>app to post</b>, App ID <code>4180203598778868</code>. If you use it, ask its owner to give you a role (App roles → Add people → Admin/Developer) and skip to step 6.</p>
+  <p>To make your own:</p>
+  <ol>
+   <li>Open ${L('https://developers.facebook.com/apps')} → <b>Create App</b>. Pick the <b>Business</b> type (or “Other → Business”), give it a name and choose your Business Portfolio.</li>
+   <li>Open the app → <b>Use cases → Add use case</b>. Add the one for <b>Pages</b> (“Manage everything on your Page”) and the one for <b>Instagram</b> (“Manage messaging & content on Instagram”). Menu names change from time to time — what matters is that these permissions become available:
+     <code>pages_show_list</code>, <code>pages_manage_posts</code>, <code>pages_read_engagement</code>, <code>instagram_basic</code>, <code>instagram_content_publish</code>.</li>
+   <li>In <b>Customize</b> of each use case make sure those five permissions are added/enabled.</li>
+   <li>Leave the app in <b>Development</b> mode. Because you own the Page and Instagram, <b>no App Review is needed</b>.</li>
+   <li>Link the app to the Business: business.facebook.com → <b>Settings → Accounts → Apps → Add</b> → your App ID.</li>
+  </ol>`},
+
+ {id:'sys', title:'6 · Create the System User and the never-expiring token', html:`
+  <p>A normal token dies in 1 hour or 60 days. A <b>System User</b> token can be set to <b>Never</b> expire — best for an auto-poster.</p>
+  <ol>
+   <li>business.facebook.com → <b>Settings → Users → System users → Add</b>. Name it e.g. <code>SocialPoster</code>, role <b>Admin</b>.</li>
+   <li>Select it → <b>Add assets</b>:
+     <ul><li><b>Pages</b> → your Page → toggle <b>Full control</b>.</li><li><b>Instagram accounts</b> → your account → Full control.</li><li><b>Apps</b> → your app → Full control.</li></ul></li>
+   <li>Click <b>Generate token</b>. Pick the app, set expiration to <b>Never</b>, tick all five permissions:<br>
+     <code>pages_show_list</code> <code>pages_manage_posts</code> <code>pages_read_engagement</code> <code>instagram_basic</code> <code>instagram_content_publish</code> ${CP('pages_show_list,pages_manage_posts,pages_read_engagement,instagram_basic,instagram_content_publish', 'Copy all')}</li>
+   <li><b>Approval:</b> Meta says “this request must be approved by another admin”. Click <b>Copy link to share this request</b> and send it to the second admin. They open it and approve (the request expires in 7 days). Make only <b>one</b> request — cancel duplicates.</li>
+   <li>After approval go back to <b>System users → SocialPoster → Generate token</b> again. The token is shown <b>once</b> — copy it straight away.</li>
+  </ol>
+  <p class="muted">Lost it? Just generate a new one and save it again in step 7. Old tokens can be revoked under the system user.</p>`},
+
+ {id:'save', auto:'secrets', title:'7 · Save the token and IDs in the dashboard', html:`
+  <ol>
+   <li>Dashboard → <b>Settings</b> → <b>Step 2</b> → <b>Or enter manually</b>.</li>
+   <li>Paste the <b>token</b>, the <b>Instagram user ID</b> and the <b>Facebook Page ID</b> → click <b>Verify & save</b>.</li>
+   <li>You should see your Page name and <b>@instagram-handle</b> plus “Saved to GitHub secrets”, and three green “✔ saved” marks. This step turns green here automatically.</li>
+  </ol>
+  <p class="muted">The dashboard first asks Meta whether the values work; if Meta says no, nothing is saved and you see Meta's error message.<br>
+  Using a short-lived token from Graph API Explorer instead? Use “Find my Pages” with your <b>App secret</b> (developers.facebook.com → app → Settings → Basic) so it is converted to a long-lasting one.</p>`},
+
+ {id:'test', title:'8 · Send a first test post', html:`
+  <ol>
+   <li>Dashboard → <b>+ New post</b>. Drop one JPG image, give a title, set the time <b>10 minutes from now</b>, write a short caption, click <b>Schedule post</b>.</li>
+   <li>Click <b>⬆ Send to GitHub</b> (top-right). Wait for “Sent to GitHub”.</li>
+   <li>Open ${L('https://github.com/' + REPO() + '/actions', 'the Actions tab')} — a run called <b>post</b> appears every few minutes. A green tick = OK.</li>
+   <li>At the scheduled time (±5 min) the post appears on Instagram and the Page. The folder then moves to the <b>Posted</b> tab.</li>
+   <li>If it lands in <b>Failed</b>, open it in the dashboard — the red box shows Meta's reason (see Troubleshooting below).</li>
+  </ol>`},
+
+ {id:'daily', title:'9 · Daily use: how to schedule posts', html:`
+  <ol>
+   <li><b>+ New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
+   <li>Click <b>⬆ Send to GitHub</b>. <b>Nothing posts until you do this.</b></li>
+   <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. <b>Edit</b> changes time/caption; <b>Delete</b> removes it (send to GitHub again after editing).</li>
+  </ol>
+  <table class="gt"><tr><th>You add</th><th>It posts as</th></tr>
+   <tr><td>1 image</td><td>Photo (Instagram + Facebook)</td></tr>
+   <tr><td>2–10 images</td><td>Carousel (order = file order you added)</td></tr>
+   <tr><td>1 video</td><td>Reel (Instagram) + video (Facebook)</td></tr></table>
+  <p><b>Media rules that avoid failures</b></p>
+  <ul>
+   <li><b>Photos:</b> use <b>JPG</b>. Instagram officially supports JPEG only; PNG may be rejected. Under 8 MB. Best size 1080×1350 (4:5) or 1080×1080.</li>
+   <li><b>Carousel:</b> 2–10 images, all the same shape (Instagram crops all to the first one).</li>
+   <li><b>Reels:</b> MP4 (H.264 video + AAC audio), vertical 9:16 (1080×1920), 3–90 sec is safest. <b>File must be under 100 MB</b> (GitHub's limit) — compress in CapCut/HandBrake if bigger.</li>
+   <li><b>Caption:</b> max 2,200 characters, max 30 hashtags. Leave hashtags empty to use your saved defaults.</li>
+   <li><b>Time:</b> always Indian time (IST). Instagram allows ~100 API posts per 24 h per account.</li>
+   <li><b>Lateness:</b> if a post is more than your “max lateness” (default 120 min) overdue, it is skipped and moved to Failed rather than posting at a wrong time.</li>
+  </ul>`},
+
+ {id:'cron', title:'10 · Make timing reliable (optional but recommended): cron-job.org', html:`
+  <p>GitHub's own 5-minute timer is sometimes late or skipped on new repos. A free external timer calls the workflow for you.</p>
+  <ol>
+   <li>On GitHub: <b>profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>. Repository access: <b>only ${REPO()}</b>. Permission: <b>Actions → Read and write</b>. Pick the longest expiry and note the date. Copy the token.</li>
+   <li>Create a free account at ${L('https://cron-job.org')} → <b>Create cronjob</b>.</li>
+   <li><b>URL:</b> <code>https://api.github.com/repos/${REPO()}/actions/workflows/post.yml/dispatches</code> ${CP('https://api.github.com/repos/' + REPO() + '/actions/workflows/post.yml/dispatches')}</li>
+   <li><b>Schedule:</b> every 5 minutes. <b>Time zone:</b> Asia/Kolkata.</li>
+   <li><b>Advanced:</b> Request method <b>POST</b>. Request body: <code>{"ref":"main"}</code> ${CP('{"ref":"main"}')}<br>
+     Headers: <code>Accept: application/vnd.github+json</code>, <code>Authorization: Bearer YOUR_GITHUB_TOKEN</code>, <code>X-GitHub-Api-Version: 2022-11-28</code>, <code>Content-Type: application/json</code></li>
+   <li>Click <b>Test run</b> — response <b>204</b> = success. Then Save.</li>
+  </ol>
+  <p class="muted">Set a calendar reminder before the GitHub token expiry, otherwise the backup timer silently stops.</p>`},
+
+ {id:'trouble', title:'11 · Troubleshooting', html:`
+  <table class="gt">
+   <tr><th>Problem</th><th>What it means / fix</th></tr>
+   <tr><td>Step 1 shows an error or “Loading…”</td><td>Dashboard is an old copy. Close its black window and double-click <b>Open Dashboard.bat</b> again.</td></tr>
+   <tr><td>“GitHub CLI isn't signed in”</td><td>Run <code>gh auth login</code> in PowerShell, then refresh the page.</td></tr>
+   <tr><td>Verify & save: “Invalid OAuth access token”</td><td>Token copied wrongly (extra space/missing end) or revoked. Generate/copy again.</td></tr>
+   <tr><td>“Missing permission” / error #200 / #10</td><td>Token lacks one of the 5 permissions, or the system user lacks Full control on the Page / Instagram. Re-check step 6 assets and permissions, generate a new token.</td></tr>
+   <tr><td>Page list is empty (“Find my Pages”)</td><td>That Facebook profile is not an admin of the Page. Use the System User route (step 6) or add the profile under Page → Settings → Page access.</td></tr>
+   <tr><td>Token says “expired” / error 190</td><td>It was a short-lived token. Make a System User token with expiry <b>Never</b>.</td></tr>
+   <tr><td>Failed: “Media not public yet”</td><td>You didn't click <b>Send to GitHub</b>, or the repo is private. Repo must be public. Retry from the Failed tab.</td></tr>
+   <tr><td>Failed: “Instagram processing failed”</td><td>Video/photo format not accepted. Use JPG; Reels as H.264 MP4 under 100 MB; re-export and retry.</td></tr>
+   <tr><td>Failed: “Only photos/videos…” or aspect-ratio error</td><td>Crop the image to between 4:5 and 1.91:1; videos 9:16 recommended.</td></tr>
+   <tr><td>Post didn't go out, nothing in Failed</td><td>Not sent to GitHub, or Actions hasn't run yet. Click <b>Send to GitHub</b>, check the Actions tab, set up step 10.</td></tr>
+   <tr><td>Posted twice</td><td>Make sure no older scheduler (another PC task or workflow) uses the same Page.</td></tr>
+   <tr><td>Send to GitHub says “rejected / not up to date”</td><td>GitHub updated state in the meantime — just click the button again (it pulls first).</td></tr>
+   <tr><td>File too large when pushing</td><td>GitHub blocks files over 100 MB. Compress the video.</td></tr>
+  </table>`},
+
+ {id:'maint', title:'12 · Keeping it running (maintenance)', html:`
+  <ul>
+   <li><b>System User token:</b> never expires, but stops working if the system user loses its assets or is deleted. If posts suddenly fail with permission errors, regenerate it (step 6) and save it again (step 7).</li>
+   <li><b>GitHub token for cron-job.org:</b> expires on the date you chose — renew before then.</li>
+   <li><b>Always click “Send to GitHub”</b> after changes. It also pulls the latest state first, so you never overwrite what the cloud poster recorded.</li>
+   <li><b>Delete test posts</b> before connecting real tokens so a dummy doesn't go live.</li>
+   <li><b>Logs:</b> repo → Actions → latest <b>post</b> run → <b>Post due items</b> step, or <code>log.txt</code> in the repo.</li>
+   <li><b>Security:</b> never paste tokens in chats, screenshots or files. If one leaks, revoke it in Business Settings and generate a new one.</li>
+  </ul>`}
+];
+
+const gKey = 'guide_done';
+const gDone = () => JSON.parse(localStorage.getItem(gKey) || '{}');
+
+async function renderGuide() {
+  let g = null; try { g = await api('/api/github'); } catch (e) {}
+  const auto = { github: g && g.connected, secrets: g && g.connected && Object.values(g.secrets).every(Boolean) };
+  const done = gDone(), steps = GUIDE();
+  const isDone = s => (s.auto ? auto[s.auto] : false) || done[s.id];
+  const n = steps.filter(isDone).length;
+  $('#main').innerHTML = `
+   <div class="card"><b>Setup guide</b> — ${n} of ${steps.length} steps done
+    <div style="height:8px;background:#0f1117;border-radius:99px;margin-top:8px"><div style="height:8px;width:${Math.round(n / steps.length * 100)}%;background:var(--ok);border-radius:99px"></div></div>
+    <p class="muted" style="margin-bottom:0">Follow the steps in order. Tick a step when finished (steps with a live check turn green by themselves). Click a step to open it.</p></div>` +
+   steps.map((s, i) => `<details class="card gstep" ${!isDone(s) && steps.findIndex(x => !isDone(x)) === i ? 'open' : ''}>
+     <summary><input type="checkbox" ${isDone(s) ? 'checked' : ''} ${s.auto && auto[s.auto] ? 'disabled' : ''} data-gid="${s.id}">
+      <b>${s.title}</b>${s.auto && auto[s.auto] ? ' <span class="badge b-posted">auto-detected ✔</span>' : ''}</summary>
+     <div class="gbody">${s.html}</div></details>`).join('');
+  document.querySelectorAll('[data-gid]').forEach(c => c.onclick = e => {
+    e.stopPropagation(); const d = gDone(); d[c.dataset.gid] = c.checked; localStorage.setItem(gKey, JSON.stringify(d)); renderGuide();
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.cp'); if (!b) return;
+  navigator.clipboard.writeText(b.dataset.t); const o = b.textContent; b.textContent = 'Copied ✔'; setTimeout(() => b.textContent = o, 1500);
+});

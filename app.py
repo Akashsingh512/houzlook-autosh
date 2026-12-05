@@ -239,6 +239,8 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/":
                 return self.send(200, (BASE / "ui.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/guide.js":
+                return self.send(200, (BASE / "guide.js").read_bytes(), "application/javascript; charset=utf-8")
             if u.path == "/api/state":
                 return self.send(200, state())
             if u.path == "/api/github":
