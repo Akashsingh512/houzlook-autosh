@@ -1,0 +1,9 @@
+{
+  "timezone": "Asia/Kolkata",
+  "default_hashtags": "#houzlook #interiordesign #homedecor",
+  "late_grace_minutes": 120,
+  "post_to_instagram": true,
+  "post_to_facebook": true,
+  "repo": "Akashsingh512/houzlook-autosh",
+  "graph_version": "v21.0"
+}

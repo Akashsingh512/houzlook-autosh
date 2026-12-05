@@ -1,0 +1,30 @@
+name: post
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"   # GitHub cron can be late/skipped; add cron-job.org -> workflow_dispatch as backup
+permissions:
+  contents: write
+concurrency:
+  group: post
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install requests tzdata
+      - name: Post due items
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+        run: python poster.py once
+      - name: Commit state back
+        run: |
+          git config user.name "autoposter"
+          git config user.email "autoposter@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || (git commit -m "posted/state update" && git push)
