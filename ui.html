@@ -140,17 +140,23 @@ function settings(){const s=S.settings;$('#main').innerHTML=`<div class="card"><
  <p><button class="btn" id="ss">Save settings</button></p></div>
  <div class="card" id="gh"><h3 style="margin-top:0">Step 1 · Connect GitHub</h3><p class="muted">Loading…</p></div>
  <div class="card"><h3 style="margin-top:0">Step 2 · Meta credentials</h3>
+ <p class="muted"><b>Easiest:</b> paste your token and let the dashboard find the rest.</p>
+ <label>Access token from Graph API Explorer</label><input type="password" id="a_t" autocomplete="off" placeholder="EAA…">
+ <label>App secret <span class="muted">(developers.facebook.com → your app → Settings → Basic → Show). Makes the token long-lasting.</span></label><input type="password" id="a_s" autocomplete="off">
+ <p><button class="btn" id="a_b">Find my Pages</button></p><div id="a_out"></div></div>
+ <div class="card"><h3 style="margin-top:0">Or enter manually</h3>
  <p class="muted">Checked with Meta first, then saved into GitHub's encrypted secrets. They are never stored on this PC and never shown again.</p>
  <label>Access token (long-lived Page access token) <span id="st_t"></span></label><input type="password" id="m_t" autocomplete="off" placeholder="paste token">
  <div class="grid2"><div><label>Instagram user ID <span id="st_i"></span></label><input id="m_i" placeholder="17841…"></div>
  <div><label>Facebook Page ID <span id="st_f"></span></label><input id="m_f" placeholder="1234…"></div></div>
  <div id="m_msg"></div><p><button class="btn" id="m_s">Verify & save</button></p></div>`;
  githubCard();
- $('#m_s').onclick=saveSecrets;
+ $('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
  $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Saved');load()}}
 
 
-async function githubCard(){const g=await api('/api/github'),el=$('#gh');if(!el)return;
+async function githubCard(){const el=$('#gh');if(!el)return;let g;
+ try{g=await api('/api/github')}catch(e){el.innerHTML=`<h3 style="margin-top:0">Step 1 · Connect GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). The dashboard server is probably an old version — close its black window and double-click “Open Dashboard.bat” again.</div>`;return}
  const tick=(ok)=>ok?'<b style="color:var(--ok)">✔ saved</b>':'<b style="color:var(--warn)">not set</b>';
  for(const[k,id]of[['META_ACCESS_TOKEN','st_t'],['IG_USER_ID','st_i'],['FB_PAGE_ID','st_f']])$('#'+id).innerHTML=g.connected?tick(g.secrets[k]):'';
  el.innerHTML=`<h3 style="margin-top:0">Step 1 · Connect GitHub</h3>`+(g.connected?
@@ -166,6 +172,17 @@ async function saveSecrets(){const b=$('#m_s'),m=$('#m_msg');b.disabled=true;b.t
  const info=Object.entries(r.info||{}).map(([k,v])=>`${k==='instagram'?'Instagram':'Facebook Page'}: <b>${esc(v)}</b>`).join(' · ');
  m.innerHTML=`<div class="hint ${r.ok?'':'err'}">${r.ok?'✔ ':''}${esc(r.message)} ${info}</div>`;
  if(r.ok){$('#m_t').value='';githubCard()}b.disabled=false;b.textContent='Verify & save'}
+
+window.pages=[];
+async function findPages(){const b=$('#a_b'),o=$('#a_out');b.disabled=true;b.textContent='Asking Meta…';
+ try{const r=await api('/api/meta_lookup',{token:$('#a_t').value,app_secret:$('#a_s').value});
+  if(!r.ok){o.innerHTML=`<div class="hint err">${esc(r.message)}</div>`}else{window.pages=r.pages;
+   o.innerHTML=r.notes.map(n=>`<div class="hint err">${esc(n)}</div>`).join('')+(r.long_lived?'<div class="hint">✔ Made long-lasting</div>':'')+
+    r.pages.map((p,i)=>`<div class="card"><div class="row"><div class="grow"><b>${esc(p.name)}</b> <span class="muted">Page ${esc(p.id)}</span><br>Instagram: ${p.ig_username?'<b>@'+esc(p.ig_username)+'</b> <span class="muted">'+esc(p.ig_id)+'</span>':'<span style="color:var(--bad)">not linked to this Page</span>'}</div>
+     ${p.ig_id?`<button class="btn" onclick="usePage('${p.id}')">Use this</button>`:''}</div></div>`).join('')}}
+ catch(e){o.innerHTML=`<div class="hint err">${esc(e.message)}</div>`}
+ b.disabled=false;b.textContent='Find my Pages'}
+async function usePage(id){const r=await api('/api/meta_use',{page_id:id});$('#a_out').insertAdjacentHTML('afterbegin',`<div class="hint ${r.ok?'':'err'}">${r.ok?'✔ ':''}${esc(r.message)} ${Object.values(r.info||{}).map(esc).join(' · ')}</div>`);if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard()}}
 
 $('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.textContent='Sending…';
  try{const r=await api('/api/push',{});$('#dlg').innerHTML=`<h3>${r.ok?'✔ Sent to GitHub':'✖ Could not send'}</h3><pre>${esc(r.output)}</pre><p><button class="btn sec" onclick="$('#dlg').close()">Close</button></p>`;$('#dlg').showModal()}catch(e){toast(e.message)}

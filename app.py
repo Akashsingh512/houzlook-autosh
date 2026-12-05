@@ -152,6 +152,46 @@ def graph_get(path, token, fields):
         raise ValueError(err.get("message", "Meta rejected the request"))
 
 
+LOOKUP = {}   # page_id -> page token, kept in memory only, never sent to the browser
+
+
+def meta_lookup(token, app_secret=""):
+    token = token.strip()
+    url = f"https://graph.facebook.com/{settings().get('graph_version', 'v21.0')}/debug_token?" +           urllib.parse.urlencode({"input_token": token, "access_token": token})
+    try:
+        info = json.loads(urllib.request.urlopen(url, timeout=30).read()).get("data", {})
+    except urllib.error.HTTPError as e:
+        raise ValueError(json.loads(e.read()).get("error", {}).get("message", "Token rejected by Meta"))
+    if not info.get("is_valid"):
+        raise ValueError("Meta says this token is not valid (expired?). Generate a new one.")
+    notes, long_lived = [], False
+    scopes = set(info.get("scopes", []))
+    for need in ("pages_show_list", "pages_manage_posts", "instagram_basic", "instagram_content_publish"):
+        if need not in scopes:
+            notes.append(f"Permission missing on this token: {need}")
+    if app_secret.strip():
+        try:
+            u2 = f"https://graph.facebook.com/{settings().get('graph_version', 'v21.0')}/oauth/access_token?" +                  urllib.parse.urlencode({"grant_type": "fb_exchange_token", "client_id": info.get("app_id"),
+                                         "client_secret": app_secret.strip(), "fb_exchange_token": token})
+            token = json.loads(urllib.request.urlopen(u2, timeout=30).read())["access_token"]
+            long_lived = True
+        except urllib.error.HTTPError as e:
+            raise ValueError("App secret rejected: " + json.loads(e.read()).get("error", {}).get("message", ""))
+    else:
+        notes.append("No app secret given: the saved token will stop working in about an hour. "
+                     "Add the app secret to make it last.")
+    acc = graph_get("me/accounts", token, "id,name,access_token,instagram_business_account{id,username}")
+    pages = []
+    for p in acc.get("data", []):
+        ig = p.get("instagram_business_account") or {}
+        LOOKUP[p["id"]] = {"token": p["access_token"], "ig": ig.get("id", "")}
+        pages.append({"id": p["id"], "name": p["name"], "ig_id": ig.get("id"), "ig_username": ig.get("username")})
+    if not pages:
+        notes.append("No Pages found. In Facebook's permission pop-up, tick your Page and your Instagram account, "
+                     "then generate the token again.")
+    return {"pages": pages, "notes": notes, "long_lived": long_lived}
+
+
 def save_secrets(d):
     repo = settings().get("repo", "")
     if not (repo and (BASE / ".git").exists()):
@@ -267,6 +307,20 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/connect":
                 ok, out = connect_repo(self.json_in().get("repo", "").strip())
                 return self.send(200, {"ok": ok, "output": out})
+            if u.path == "/api/meta_lookup":
+                d = self.json_in()
+                try:
+                    return self.send(200, {"ok": True, **meta_lookup(d.get("token", ""), d.get("app_secret", ""))})
+                except ValueError as e:
+                    return self.send(200, {"ok": False, "message": str(e)})
+            if u.path == "/api/meta_use":
+                pid = self.json_in().get("page_id")
+                if pid not in LOOKUP:
+                    return self.send(200, {"ok": False, "message": "Run the lookup again first."})
+                if not LOOKUP[pid]["ig"]:
+                    return self.send(200, {"ok": False, "message": "This Page has no Instagram account linked."})
+                ok, msg, info = save_secrets({"token": LOOKUP[pid]["token"], "ig_id": LOOKUP[pid]["ig"], "fb_id": pid})
+                return self.send(200, {"ok": ok, "message": msg, "info": info})
             if u.path == "/api/secrets":
                 ok, msg, info = save_secrets(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
