@@ -17,7 +17,7 @@ VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
             "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
-            "auto_send": True, "auto_trigger": True, "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
+            "auto_send": True, "auto_trigger": True, "inbox_paths": [], "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -105,7 +105,7 @@ def state():
         c, o = git("status", "--porcelain")
         out["dirty"] = any(re.match(r"^[ MADRCU?]{2} ", l) for l in o.splitlines())
     out["sync"] = dict(SYNC)
-    out["inbox"] = {"path": str(INBOX), "enabled": settings().get("inbox_enabled", True),
+    out["inbox"] = {"path": str(INBOX), "paths": [str(r) for r in inbox_roots()], "enabled": settings().get("inbox_enabled", True),
                     "items": INBOX_STATUS["items"], "recent": INBOX_STATUS["recent"]}
     out["autostart"] = autostart_get()
     return out
@@ -182,18 +182,52 @@ def _sig(p: Path):
     return tuple(out)
 
 
+def inbox_roots():
+    """The built-in Inbox plus any extra folders from Settings (for example a Google Drive folder synced to this PC)."""
+    roots = [INBOX]
+    for p in settings().get("inbox_paths") or []:
+        try:
+            pp = Path(str(p).strip().strip('"'))
+            if str(pp) and pp.is_dir() and pp.resolve() != INBOX.resolve() and pp not in roots:
+                roots.append(pp)
+        except Exception:
+            pass
+    return roots
+
+
+def root_of(p: Path):
+    for r in inbox_roots():
+        try:
+            p.resolve().relative_to(r.resolve())
+            return r
+        except ValueError:
+            continue
+    return INBOX
+
+
+def _is_batch(d: Path):
+    return d.name.lower().startswith("batch") or (d / "batch.txt").exists()
+
+
 def inbox_candidates():
     out = []
-    if not INBOX.exists():
-        return out
-    for p in sorted(INBOX.iterdir(), key=lambda x: x.stat().st_mtime):
-        n = p.name.lower()
-        if n.startswith((".", "_")) or n == "processed" or n.endswith((".tmp", ".crdownload", ".part")):
+    for root in inbox_roots():
+        if not root.exists():
             continue
-        if p.is_file() and p.suffix.lower() in MEDIA:
-            out.append(p)
-        elif p.is_dir() and any(f.is_file() and f.suffix.lower() in MEDIA for f in p.iterdir()):
-            out.append(p)
+        for p in sorted(root.iterdir(), key=lambda x: x.stat().st_mtime):
+            n = p.name.lower()
+            if n.startswith((".", "_", "~$")) or n == "processed" or n.endswith((".tmp", ".crdownload", ".part")):
+                continue
+            if p.is_file() and p.suffix.lower() in MEDIA:
+                out.append(p)
+            elif p.is_dir():
+                media = sorted(f for f in p.iterdir() if f.is_file() and f.suffix.lower() in MEDIA)
+                if not media:
+                    continue
+                if _is_batch(p):
+                    out.extend(media)       # batch folder: every file becomes its own post
+                else:
+                    out.append(p)           # normal folder: one carousel (or one Reel)
     return out
 
 
@@ -317,7 +351,7 @@ def process_item(p: Path):
         except Exception:
             shutil.rmtree(stage, ignore_errors=True)
             raise
-    day = PROCESSED / f"{now_local():%Y-%m-%d}"
+    day = root_of(p) / "Processed" / f"{now_local():%Y-%m-%d}"
     day.mkdir(parents=True, exist_ok=True)
     for src in [p] + ([side] if (not isdir and side.exists()) else []):
         tgt = day / src.name
@@ -340,7 +374,8 @@ def inbox_tick():
         files = [f for f in (p.iterdir() if p.is_dir() else [p]) if f.is_file() and f.suffix.lower() in MEDIA]
         info = "video" if any(f.suffix.lower() in VID for f in files) else \
             (f"{len(files)} images (carousel)" if len(files) > 1 else "1 image")
-        e = {"name": p.name, "info": info, "status": "waiting", "msg": "Waiting for the copy to finish"}
+        label = p.name if p.parent in inbox_roots() else f"{p.parent.name}/{p.name}"
+        e = {"name": label, "info": info, "status": "waiting", "msg": "Waiting for the copy to finish"}
         if now - _seen[key][1] >= 4:
             err = _errs.get(key)
             if err and now < err[1]:
@@ -360,6 +395,9 @@ def inbox_tick():
         try:
             name, when = process_item(p)
             items.remove(e)
+            par = p.parent      # a batch folder that has been fully processed is removed
+            if par not in inbox_roots() and par.exists() and not any(f.suffix.lower() in MEDIA for f in par.rglob("*") if f.is_file()):
+                shutil.rmtree(par, ignore_errors=True)
             INBOX_STATUS["recent"] = ([{"name": name, "when": when.isoformat(timespec="minutes"),
                                         "at": now_local().isoformat(timespec="minutes")}] + INBOX_STATUS["recent"])[:5]
         except Exception as ex:
@@ -802,6 +840,9 @@ class H(BaseHTTPRequestHandler):
                 if "auto_slots" in d:
                     d["auto_slots"] = [s.strip() for s in (d["auto_slots"] if isinstance(d["auto_slots"], list)
                                                            else str(d["auto_slots"]).split(",")) if s.strip()]
+                if "inbox_paths" in d:
+                    v = d["inbox_paths"] if isinstance(d["inbox_paths"], list) else str(d["inbox_paths"]).splitlines()
+                    d["inbox_paths"] = [x.strip().strip('"') for x in v if x.strip()]
                 if "autostart" in d:
                     autostart_set(bool(d.pop("autostart")))
                 save_settings(d)

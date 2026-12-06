@@ -29,6 +29,8 @@ So: schedule while the dashboard is open, wait for **Synced with GitHub**, and t
   1 image is a photo, 2 to 10 images are a carousel, 1 video is a Reel.
 - **Inbox folder** (Schedule page, **Open folder**): drop files in and they are scheduled for you.
   A single file becomes its own post. A folder of images becomes one carousel.
+  A folder whose name starts with `batch` (for example `batch week 50`) turns **every file inside into its own post**, one after another, each at the next free slot. Put 10 images in it and you get 10 posts.
+  **Google Drive:** install Google Drive for desktop, then add your synced folder (for example `G:\My Drive\Postify Inbox`) under Settings, Inbox folder, Extra folders to watch. Anyone who adds files to that shared Drive folder gets them scheduled the same way. This works while the dashboard is running on your PC.
   Optional files in a folder: `caption.txt`, `hashtags.txt`, `time.txt` (for example `2026-12-10 18:30`). For a loose `photo.jpg`, a `photo.txt` next to it is used as the caption.
   Times come from your daily slots in Settings (default 09:00, 13:00, 18:00).
 - **Schedule / Calendar**: click any post to edit its time or caption, or delete it.

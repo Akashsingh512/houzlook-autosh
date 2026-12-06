@@ -7,7 +7,13 @@
   "repo": "Akashsingh512/houzlook-autosh",
   "caption_emojis": false,
   "auto_send": true,
+  "auto_trigger": true,
+  "inbox_paths": [],
   "inbox_enabled": true,
+  "default_platforms": [
+    "instagram",
+    "facebook"
+  ],
   "auto_slots": [
     "09:00",
     "13:00",
