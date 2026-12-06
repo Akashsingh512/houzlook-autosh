@@ -1,215 +1,542 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Auto Poster</title>
 <style>
-:root{--bg:#0f1117;--card:#181b24;--line:#2a2f3c;--tx:#e8eaf0;--mut:#8b92a5;--acc:#6c8cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ef5f6b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,Segoe UI,sans-serif}
-header{display:flex;align-items:center;gap:16px;padding:16px 24px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
-header h1{font-size:18px;margin:0}header .clock{margin-left:auto;color:var(--mut)}
-nav{display:flex;gap:4px;padding:12px 24px 0}nav button{background:none;border:0;color:var(--mut);padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;font:inherit;border-bottom:2px solid transparent}
-nav button.on{color:var(--tx);border-color:var(--acc)}
-main{padding:20px 24px;max-width:1100px;margin:auto}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.stat b{font-size:28px;display:block}.stat span{color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
-.row{display:flex;gap:14px;align-items:flex-start}
-.thumb{width:84px;height:84px;border-radius:8px;background:#0a0c11;object-fit:cover;flex:none}
-.grow{flex:1;min-width:0}.cap{color:var(--mut);white-space:pre-wrap;max-height:3.2em;overflow:hidden}
-.badge{display:inline-block;padding:1px 9px;border-radius:99px;font-size:12px;border:1px solid var(--line);margin-right:6px}
-.b-scheduled{color:var(--acc)}.b-due{color:var(--warn)}.b-overdue,.b-failed{color:var(--bad)}.b-posted{color:var(--ok)}
-.when{font-weight:600}.muted{color:var(--mut)}
-label{display:block;margin:12px 0 4px;color:var(--mut);font-size:13px}
-input,textarea,select{width:100%;background:#0f1117;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}
-textarea{min-height:110px;resize:vertical}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.grid2{grid-template-columns:1fr}}
-button.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
-button.btn.sec{background:#262b38;color:var(--tx)}button.btn.del{background:#3a1d22;color:var(--bad)}
-.drop{border:2px dashed var(--line);border-radius:12px;padding:24px;text-align:center;color:var(--mut);cursor:pointer}
-.drop.over{border-color:var(--acc);color:var(--tx)}
-.prev{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.prev .p{position:relative}.prev img,.prev video{width:90px;height:90px;object-fit:cover;border-radius:8px}
-.prev .x{position:absolute;top:2px;right:2px;background:#000a;color:#fff;border:0;border-radius:50%;width:20px;height:20px;cursor:pointer}
-.hint{padding:10px 12px;border-radius:8px;background:#1d2233;margin-top:12px}.hint.err{background:#3a1d22;color:var(--bad)}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}.cal .d{background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:64px;padding:6px;font-size:12px}
-.cal .d b{color:var(--mut)}.cal .d i{display:block;font-style:normal;background:#26304f;color:#b8c6ff;border-radius:4px;margin-top:3px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cal .d.today{border-color:var(--acc)}.cal .h{color:var(--mut);text-align:center;font-size:12px}
-pre{background:#0a0c11;padding:10px;border-radius:8px;overflow:auto;max-height:240px;white-space:pre-wrap}
-.empty{text-align:center;color:var(--mut);padding:40px}
-.toast{position:fixed;bottom:20px;right:20px;background:var(--card);border:1px solid var(--line);padding:10px 16px;border-radius:10px;display:none}
-dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:12px;max-width:560px;width:92%}dialog::backdrop{background:#000a}
-.gstep summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none}.gstep summary::-webkit-details-marker{display:none}
-.gstep summary input{width:auto;flex:none}.gbody{margin-top:12px;color:#cdd1dc}.gbody ol,.gbody ul{padding-left:22px}.gbody li{margin:6px 0}
-.gbody code{background:#0a0c11;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12.5px;word-break:break-all}
-.gbody a{color:var(--acc)}.gbody .btn.sec{padding:2px 10px;font-size:12px;margin-left:4px}
-table.gt{border-collapse:collapse;width:100%;margin:10px 0}table.gt th,table.gt td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}table.gt th{background:#0f1117}
+:root{--bg:#0a0c10;--surface:#11141b;--raised:#171b24;--line:#232836;--line2:#2f3648;--tx:#eaedf5;--mut:#8b93a7;--dim:#5d6578;
+--acc:#6d8bff;--acc2:#9a76ff;--ok:#35c98b;--warn:#f2b441;--bad:#f2636f;--shadow:0 10px 30px rgba(0,0,0,.35);--ring:rgba(109,139,255,.35)}
+[data-theme=light]{--bg:#f4f5f9;--surface:#ffffff;--raised:#f0f2f8;--line:#e2e5ee;--line2:#d0d5e3;--tx:#161922;--mut:#596077;--dim:#8a91a4;
+--acc:#4a69f2;--acc2:#7c5cf0;--shadow:0 10px 30px rgba(30,40,80,.12);--ring:rgba(74,105,242,.3)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}svg{flex:none}
+a{color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+/* sidebar */
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 16px;border-right:1px solid var(--line);background:var(--surface)}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px}
+.logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 16px var(--ring)}
+.brand b{display:block;font-size:15px;letter-spacing:.2px}.brand small{color:var(--mut);font-size:12px}
+nav{display:flex;flex-direction:column;gap:3px}
+nav button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 11px;border:0;border-radius:10px;background:none;color:var(--mut);cursor:pointer;text-align:left;transition:background .15s,color .15s}
+nav button:hover{background:var(--raised);color:var(--tx)}
+nav button.on{background:linear-gradient(90deg,var(--ring),transparent);color:var(--tx);box-shadow:inset 2px 0 0 var(--acc)}
+nav .n{margin-left:auto;font-size:12px;padding:0 8px;border-radius:99px;background:var(--raised);color:var(--mut);min-width:22px;text-align:center}
+nav .n.bad{background:rgba(242,99,111,.15);color:var(--bad)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.conn{border:1px solid var(--line);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;cursor:pointer;background:var(--bg)}
+.conn div{display:flex;align-items:center;gap:8px;color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}.dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(53,201,139,.15)}.dot.warn{background:var(--warn)}
+.themebtn{display:flex;align-items:center;gap:10px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:none;color:var(--mut);cursor:pointer}
+.themebtn:hover{color:var(--tx);border-color:var(--line2)}
+/* top */
+.content{min-width:0}
+.top{display:flex;align-items:center;gap:16px;padding:22px 32px 6px;flex-wrap:wrap}
+.top h1{font-size:24px;margin:0;letter-spacing:-.2px}.top p{margin:2px 0 0;color:var(--mut)}
+.top-r{margin-left:auto;display:flex;align-items:center;gap:12px}
+.clock{display:flex;align-items:center;gap:7px;color:var(--mut);font-variant-numeric:tabular-nums;padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+main{padding:18px 32px 60px;max-width:1240px}
+main>*{animation:rise .28s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:10px;padding:9px 16px;cursor:pointer;color:#fff;font-weight:600;
+background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 4px 14px var(--ring);transition:transform .12s,box-shadow .15s,filter .15s}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px)}.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+.btn.sec,.btn.ghost{background:var(--raised);color:var(--tx);box-shadow:none;border:1px solid var(--line);font-weight:500}
+.btn.ghost{background:none}.btn.sec:hover,.btn.ghost:hover{border-color:var(--line2);filter:none}
+.btn.danger{background:rgba(242,99,111,.14);color:var(--bad);box-shadow:none;border:1px solid rgba(242,99,111,.3)}
+.btn.sm{padding:5px 11px;font-size:12.5px;border-radius:8px}.btn.wide{width:100%}
+.btn .pulse{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.6)}100%{box-shadow:0 0 0 9px rgba(255,255,255,0)}}
+.iconbtn{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--raised);cursor:pointer;color:var(--mut)}
+.iconbtn:hover{color:var(--tx);border-color:var(--line2)}
+/* cards / stats */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.card h3{margin:0 0 4px;font-size:16px}.card>.sub{margin:0 0 14px;color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-bottom:18px}
+.stat{display:flex;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.stat:hover{transform:translateY(-2px);border-color:var(--line2);box-shadow:var(--shadow)}
+.stat .ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center}
+.stat b{font-size:26px;display:block;line-height:1.1;font-variant-numeric:tabular-nums}.stat span{color:var(--mut);font-size:13px}
+.i-acc{background:rgba(109,139,255,.14);color:var(--acc)}.i-warn{background:rgba(242,180,65,.14);color:var(--warn)}.i-ok{background:rgba(53,201,139,.14);color:var(--ok)}.i-bad{background:rgba(242,99,111,.14);color:var(--bad)}
+.hero{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:center;padding:20px;margin-bottom:22px;border-radius:20px;border:1px solid var(--line);
+background:radial-gradient(900px 260px at 0 0,var(--ring),transparent 60%),var(--surface)}
+.hero-img{width:200px;height:200px;border-radius:16px;object-fit:cover;background:var(--raised);box-shadow:var(--shadow)}
+.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.9px;color:var(--acc);font-weight:700}
+.hero h2{margin:4px 0 2px;font-size:22px}.hero .big{font-size:34px;font-weight:700;letter-spacing:-.5px;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.hero p{margin:8px 0 14px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:620px}
+.empty{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:var(--mut);padding:44px 20px;border:1px dashed var(--line2);border-radius:18px;margin-bottom:18px}
+.empty .ring{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--raised);color:var(--acc);margin-bottom:6px}
+.empty b{color:var(--tx);font-size:16px}
+/* toolbar */
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0 16px}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:3px}
+.seg button{border:0;background:none;color:var(--mut);padding:6px 13px;border-radius:8px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.seg button.on{background:var(--raised);color:var(--tx);box-shadow:0 1px 0 var(--line2)}
+.search{position:relative;margin-left:auto;min-width:220px}.search svg{position:absolute;left:11px;top:10px;color:var(--dim)}.search input{padding-left:35px}
+/* forms */
+label{display:block;margin:14px 0 6px;color:var(--mut);font-size:13px;font-weight:500}
+input,textarea,select{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;transition:border-color .15s,box-shadow .15s}
+input:focus,textarea:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px var(--ring)}
+textarea{min-height:120px;resize:vertical;line-height:1.5}
+input[type=checkbox]{width:auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+.sw{display:flex;align-items:center;gap:12px;margin:12px 0;color:var(--tx);cursor:pointer}
+.sw input{display:none}.sw span{width:38px;height:22px;border-radius:99px;background:var(--line2);position:relative;transition:background .2s;flex:none}
+.sw span:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+span{background:var(--acc)}.sw input:checked+span:after{transform:translateX(16px)}
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.p-scheduled{background:rgba(109,139,255,.14);color:var(--acc)}.p-due{background:rgba(242,180,65,.15);color:var(--warn)}
+.p-overdue,.p-failed{background:rgba(242,99,111,.14);color:var(--bad)}.p-posted{background:rgba(53,201,139,.14);color:var(--ok)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mut)}
+.b-posted{color:var(--ok);border-color:rgba(53,201,139,.4)}
+.muted{color:var(--mut)}
+/* timeline + post cards */
+.day{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px}.day b{font-size:15px}.day span{color:var(--mut);font-size:13px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
+.pc{display:flex;gap:14px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}
+.pc:hover{transform:translateY(-2px);border-color:var(--line2);box-shadow:var(--shadow)}
+.pc-m{position:relative;flex:none}.thumb{width:92px;height:92px;border-radius:12px;object-fit:cover;background:var(--raised);display:block}
+.thumb.ph{display:grid;place-items:center;color:var(--dim)}
+.kb{position:absolute;left:6px;bottom:6px;display:flex;gap:4px;align-items:center;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);border-radius:7px;padding:2px 6px}
+.pc-b{min-width:0;flex:1;display:flex;flex-direction:column;gap:5px}
+.pc-t{display:flex;align-items:center;gap:8px;justify-content:space-between}.pc-t b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-w{display:flex;align-items:center;gap:7px;color:var(--mut);font-size:13px}.pc-w .cd{margin-left:auto;color:var(--acc);font-weight:600;font-variant-numeric:tabular-nums}
+.pc-c{margin:0;color:var(--mut);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pc-e{font-size:12.5px;color:var(--bad);background:rgba(242,99,111,.1);border-radius:8px;padding:5px 8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* composer */
+.composer{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}@media(max-width:1100px){.composer{grid-template-columns:1fr}}
+.pv{position:sticky;top:18px}
+.stepno{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--raised);color:var(--acc);font-weight:700;font-size:12.5px;margin-right:8px}
+.drop{border:2px dashed var(--line2);border-radius:16px;padding:34px 20px;text-align:center;color:var(--mut);cursor:pointer;transition:border-color .2s,background .2s,transform .2s}
+.drop:hover,.drop.over{border-color:var(--acc);background:rgba(109,139,255,.06);color:var(--tx)}.drop.over{transform:scale(1.01)}
+.drop .big{width:52px;height:52px;border-radius:16px;margin:0 auto 10px;display:grid;place-items:center;background:var(--raised);color:var(--acc)}
+.drop.compact{padding:14px}.drop.compact .big,.drop.compact small{display:none}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;margin-top:14px}
+.mt{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--raised);cursor:grab}
+.mt img,.mt video{width:100%;aspect-ratio:1;object-fit:cover;display:block;pointer-events:none}
+.mt .ord{position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:7px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.mt .rm{position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:7px;border:0;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;display:grid;place-items:center}
+.mt .rm:hover{background:var(--bad)}.mt .mi{font-size:11px;color:var(--mut);padding:5px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt.dragover{outline:2px solid var(--acc)}
+.notes{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.note{display:flex;gap:9px;align-items:flex-start;padding:9px 12px;border-radius:11px;font-size:13px;background:rgba(109,139,255,.1);color:var(--tx)}
+.note svg{margin-top:2px;color:var(--acc)}.note.warn{background:rgba(242,180,65,.12)}.note.warn svg{color:var(--warn)}.note.err{background:rgba(242,99,111,.12)}.note.err svg{color:var(--bad)}.note.okk svg{color:var(--ok)}.note.okk{background:rgba(53,201,139,.1)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--raised);border-radius:99px;padding:5px 13px;cursor:pointer;color:var(--mut);transition:all .15s}
+.chip:hover{color:var(--tx);border-color:var(--line2)}.chip.on{background:rgba(109,139,255,.16);border-color:var(--acc);color:var(--tx)}
+.cnt{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}.cnt.over{color:var(--bad)}
+.fh{display:flex;align-items:center;gap:10px;margin:14px 0 6px}.fh label{margin:0}.fh .grow{flex:1}
+.cwrap{position:relative;border-radius:12px;overflow:hidden}
+.cwrap.gen:after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,var(--ring) 50%,transparent 80%);background-size:200% 100%;animation:shim 1.2s linear infinite;pointer-events:none}
+@keyframes shim{from{background-position:200% 0}to{background-position:-200% 0}}
+.ig{border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+.ig-top{display:flex;align-items:center;gap:10px;padding:11px 13px}.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2))}
+.ig-top b{display:block;font-size:13px;line-height:1.2}.ig-top small{color:var(--mut);font-size:12px}
+.ig-m{position:relative;aspect-ratio:4/5;background:var(--raised);display:grid;place-items:center;color:var(--dim);overflow:hidden}
+.ig-m img,.ig-m video{width:100%;height:100%;object-fit:cover;display:block}
+.ig-m .nav{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;cursor:pointer;display:grid;place-items:center}
+.ig-m .nav.l{left:8px}.ig-m .nav.r{right:8px}.ig-m .tag{position:absolute;right:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:99px;font-size:12px;padding:2px 9px}
+.dots{display:flex;gap:5px;justify-content:center;padding:9px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--line2)}.dots i.on{background:var(--acc)}
+.ig-b{padding:4px 14px 16px;font-size:13.5px;white-space:pre-wrap;word-break:break-word}.ig-b .ht{color:var(--acc)}.ig-b .mr{color:var(--mut)}
+.pvh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;color:var(--mut);font-size:13px}
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.cal .h{color:var(--dim);text-align:center;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;padding:4px}
+.cal .d{background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:104px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:border-color .15s,background .15s}
+.cal .d:hover{border-color:var(--acc)}.cal .d.past{opacity:.55}.cal .d.today{border-color:var(--acc);background:linear-gradient(180deg,var(--ring),var(--surface) 70%)}
+.cal .d .dn{color:var(--mut);font-weight:700;display:flex;justify-content:space-between}.cal .d.today .dn{color:var(--acc)}
+.cal .d .add{opacity:0;color:var(--acc);transition:opacity .15s}.cal .d:hover .add{opacity:1}
+.cal .e{display:flex;gap:6px;align-items:center;border-radius:7px;padding:2px 5px;background:var(--raised);overflow:hidden;white-space:nowrap}
+.cal .e img,.cal .e video{width:18px;height:18px;border-radius:5px;object-fit:cover;flex:none}.cal .e span{overflow:hidden;text-overflow:ellipsis}.cal .e.posted{color:var(--ok)}.cal .e svg{width:16px;height:16px}.cal .e .ph{width:18px;height:18px;display:grid;place-items:center}
+.cal .more{color:var(--mut);padding-left:5px}
+.calhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}.calhead b{font-size:18px;min-width:170px}
+@media(max-width:900px){.cal .d{min-height:70px}.cal .e span{display:none}}
+/* drawer */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:30}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:var(--surface);border-left:1px solid var(--line);z-index:31;transform:translateX(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:var(--shadow)}
+body.dopen .scrim{opacity:1;pointer-events:auto}body.dopen .drawer{transform:none}
+.dh{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}.dh h3{margin:0;font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.db{padding:18px 20px;overflow:auto;flex:1}.df{display:flex;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
+.viewer{position:relative;border-radius:16px;overflow:hidden;background:var(--raised);aspect-ratio:1;display:grid;place-items:center;color:var(--dim);margin-bottom:6px}
+.viewer img,.viewer video{width:100%;height:100%;object-fit:contain;background:#000}.viewer .nav{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;display:grid;place-items:center}
+.viewer .nav.l{left:10px}.viewer .nav.r{right:10px}
+.kv{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.errbox{background:rgba(242,99,111,.1);border:1px solid rgba(242,99,111,.3);color:var(--bad);border-radius:12px;padding:11px 13px;margin:12px 0;white-space:pre-wrap;word-break:break-word}
+.ro{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;white-space:pre-wrap;word-break:break-word;color:var(--tx)}
+/* toast, dialog */
+#toasts{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:10px;z-index:50}
+.toast{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line2);border-left:3px solid var(--ok);padding:11px 14px;border-radius:12px;box-shadow:var(--shadow);animation:slide .3s ease both;max-width:380px}
+.toast.err{border-left-color:var(--bad)}@keyframes slide{from{opacity:0;transform:translateX(24px)}}
+dialog{background:var(--surface);color:var(--tx);border:1px solid var(--line2);border-radius:18px;max-width:600px;width:92%;padding:22px;box-shadow:var(--shadow)}dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
+dialog h3{margin:0 0 8px;display:flex;align-items:center;gap:10px}.dact{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+pre{background:var(--bg);border:1px solid var(--line);padding:12px;border-radius:12px;overflow:auto;max-height:280px;white-space:pre-wrap;font-size:12.5px}
+.hint{padding:10px 13px;border-radius:11px;background:rgba(109,139,255,.1);margin-top:12px}.hint.err{background:rgba(242,99,111,.12);color:var(--bad)}
+.stat3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+/* guide (rendered by guide.js) */
+.gstep summary{cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none}.gstep summary::-webkit-details-marker{display:none}
+.gstep summary input{width:18px;height:18px;flex:none;accent-color:var(--acc)}.gstep[open]{border-color:var(--line2)}
+.gbody{margin-top:14px;color:var(--tx);opacity:.92}.gbody ol,.gbody ul{padding-left:22px}.gbody li{margin:7px 0}
+.gbody code{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:12.5px;word-break:break-all}
+.gbody .btn.sec{padding:2px 10px;font-size:12px;margin-left:4px}
+table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.gt th,table.gt td{border:1px solid var(--line);padding:8px 11px;text-align:left;vertical-align:top}table.gt th{background:var(--raised)}
+.prog{height:8px;background:var(--raised);border-radius:99px;margin-top:10px;overflow:hidden}.prog div{height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:99px;transition:width .4s}
+/* responsive */
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px;border-right:0;border-bottom:1px solid var(--line)}
+ nav{flex-direction:row;flex-wrap:wrap}.side-foot{display:none}.top,main{padding-left:16px;padding-right:16px}.hero{grid-template-columns:1fr}.hero-img{width:100%;height:220px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<header><h1>📅 Auto Poster</h1><span class="clock" id="clock"></span>
-<button class="btn sec" onclick="go('guide')">📖 Setup guide</button>
-<button class="btn" id="pushBtn">⬆ Send to GitHub</button></header>
-<nav id="nav"></nav>
-<main id="main"></main>
-<div class="toast" id="toast"></div>
+<div class="app">
+ <aside class="side">
+  <div class="brand"><div class="logo" id="logo"></div><div><b>Auto Poster</b><small>Instagram and Facebook</small></div></div>
+  <button class="btn wide" id="newBtn"></button>
+  <nav id="nav"></nav>
+  <div class="side-foot">
+   <div class="conn" id="conn" title="Open the setup guide"></div>
+   <button class="themebtn" id="themeBtn"></button>
+  </div>
+ </aside>
+ <div class="content">
+  <header class="top">
+   <div><h1 id="ptitle"></h1><p id="psub"></p></div>
+   <div class="top-r"><div class="clock" id="clock"></div><button class="btn" id="pushBtn"></button></div>
+  </header>
+  <main id="main"></main>
+ </div>
+</div>
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-label="Post details"></aside>
+<div id="toasts"></div>
 <dialog id="dlg"></dialog>
 <script src="/guide.js"></script>
 <script>
-const $=s=>document.querySelector(s);let S=null,tab='schedule',files=[],calMonth=new Date();
-const TABS=[['schedule','Schedule'],['calendar','Calendar'],['new','+ New post'],['posted','Posted'],['failed','Failed'],['settings','Settings'],['guide','📖 Guide']];
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const IC={
+ list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+ calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ check:'<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+ alert:'<path d="m21.7 18-8-14a2 2 0 0 0-3.4 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z"/><path d="M12 9v4M12 17h.01"/>',
+ sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+ book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/>',
+ upload:'<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/>',
+ image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+ layers:'<path d="m12 2 10 5-10 5L2 7l10-5Z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+ film:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+ clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+ trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+ copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+ x:'<path d="M18 6 6 18M6 6l12 12"/>',
+ left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
+ spark:'<path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 3v4M21 5h-4"/>',
+ sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+ moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+ search:'<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+ info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+ refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
+ logo:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 16l2 2 4-4"/>',
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'};
+const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
+const KI={reel:'film',carousel:'layers',image:'image',empty:'image'};
+const KL={reel:'Reel',carousel:'Carousel',image:'Photo',empty:'No media'};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const api=async(p,b,opt={})=>{const r=await fetch(p,b?{method:'POST',body:JSON.stringify(b),...opt}:opt);const j=await r.json();if(!r.ok)throw new Error(j.error||'error');return j};
-const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',3500)};
-const fmt=iso=>iso?new Date(iso).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'?';
-const media=(it)=>{const f=it.images[0]||it.videos[0];if(!f)return '<div class="thumb"></div>';
- const u=`/file?bucket=${it.bucket}&name=${encodeURIComponent(it.name)}&file=${encodeURIComponent(f)}`;
- return it.videos.length?`<video class="thumb" src="${u}#t=1" muted></video>`:`<img class="thumb" src="${u}">`};
-const kindLabel={reel:'🎬 Reel',carousel:'🖼 Carousel',image:'📷 Photo',empty:'⚠ no media'};
+const api=async(p,b,opt={})=>{const r=await fetch(p,b?{method:'POST',body:JSON.stringify(b),...opt}:opt);const j=await r.json();if(!r.ok)throw new Error(j.error||'Request failed');return j};
+const pad=n=>String(n).padStart(2,'0');
+const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const isoLocal=d=>`${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+let S=null,t0=0,tab='schedule',CONN=null;
+const nowMs=()=>new Date(S.now).getTime()+(performance.now()-t0);
+const fmtT=iso=>iso?new Date(iso).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
+const timeOnly=iso=>new Date(iso).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const dayLabel=iso=>{const d=new Date(iso),n=new Date(nowMs());const df=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5);
+ return df===0?'Today':df===1?'Tomorrow':df===-1?'Yesterday':d.toLocaleDateString([], {weekday:'long',day:'numeric',month:'long'})};
+const countdown=iso=>{let ms=new Date(iso)-nowMs();const past=ms<0;ms=Math.abs(ms);const m=Math.round(ms/6e4);if(m===0)return 'now';
+ const d=Math.floor(m/1440),h=Math.floor(m%1440/60),mm=m%60;const s=d?`${d}d ${h}h`:h?`${h}h ${mm}m`:`${mm}m`;return past?`${s} ago`:`in ${s}`};
+const fileUrl=(it,f)=>`/file?bucket=${it.bucket}&name=${encodeURIComponent(it.name)}&file=${encodeURIComponent(f)}`;
+const fmtBytes=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+const PILL={scheduled:'Scheduled',due:'Due now',overdue:'Overdue',posted:'Posted',failed:'Failed'};
+const pill=s=>`<span class="pill p-${s}">${PILL[s]||s}</span>`;
+function toast(msg,kind='ok',action){const t=document.createElement('div');t.className='toast '+(kind==='err'?'err':'');
+ t.innerHTML=`${ic(kind==='err'?'alert':'check',18)}<span>${esc(msg)}</span>`;
+ if(action){const b=document.createElement('button');b.className='btn sm';b.textContent=action.label;b.onclick=()=>{action.fn();t.remove()};t.appendChild(b)}
+ $('#toasts').appendChild(t);setTimeout(()=>t.remove(),action?9000:4500)}
+const ask=(title,text,ok='Confirm',danger=false)=>new Promise(res=>{const d=$('#dlg');
+ d.innerHTML=`<h3>${esc(title)}</h3><p class="muted" style="margin:0">${esc(text)}</p><div class="dact"><button class="btn ghost" id="ask_n">Cancel</button><button class="btn ${danger?'danger':''}" id="ask_y">${esc(ok)}</button></div>`;
+ d.showModal();$('#ask_n').onclick=()=>{d.close();res(false)};$('#ask_y').onclick=()=>{d.close();res(true)};d.oncancel=()=>res(false)});
 
-async function load(){S=await api('/api/state');render()}
-function render(){
- $('#clock').textContent='Now (IST): '+fmt(S.now);
- $('#nav').innerHTML=TABS.map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${l}${k==='schedule'?` (${S.queue.length})`:k==='failed'&&S.failed.length?` (${S.failed.length})`:''}</button>`).join('');
- ({guide:renderGuide,schedule,calendar,new:newPost,posted:()=>list('posted'),failed:()=>list('failed'),settings})[tab]();
-}
-window.go=k=>{tab=k;render()};
+/* ---------- shell ---------- */
+const NAV=[['schedule','Schedule','list'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['settings','Settings','sliders'],['guide','Setup guide','book']];
+const TITLES={schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
+ posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
+function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('theme',t);$('#themeBtn').innerHTML=(t==='dark'?ic('sun',17)+'<span>Light mode</span>':ic('moon',17)+'<span>Dark mode</span>')}
+$('#logo').innerHTML=ic('logo',20);$('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
+$('#themeBtn').onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme(localStorage.getItem('theme')||'dark');
+$('#conn').onclick=()=>go('guide');
+function shell(){
+ $('#nav').innerHTML=NAV.map(([k,l,i])=>{const n=k==='schedule'?S.queue.length:k==='failed'?S.failed.length:0;
+  return `<button class="${tab===k?'on':''}" onclick="go('${k}')">${ic(i,18)}<span>${l}</span>${n?`<span class="n ${k==='failed'?'bad':''}">${n}</span>`:''}</button>`}).join('');
+ $('#newBtn').style.outline=tab==='new'?'2px solid var(--acc)':'';
+ const [t,s]=TITLES[tab];$('#ptitle').textContent=t;$('#psub').textContent=s;
+ $('#clock').innerHTML=ic('clock',16)+`<span>${new Date(nowMs()).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} IST</span>`;
+ $('#pushBtn').innerHTML=ic('upload',17)+'<span>Send to GitHub</span>'+(S.dirty?'<i class="pulse"></i>':'');
+ $('#pushBtn').title=S.dirty?'You have changes that GitHub does not have yet. Click to send them.':'Everything is already on GitHub.';
+ const c=CONN;if(c){const n=c.secrets?Object.values(c.secrets).filter(Boolean).length:0;
+  $('#conn').innerHTML=`<div><i class="dot ${c.connected?'ok':'warn'}"></i>GitHub ${c.connected?'connected':'not connected'}</div><div><i class="dot ${n===3?'ok':'warn'}"></i>Meta credentials ${n}/3</div><div><i class="dot ${S.settings.post_to_instagram?'ok':''}"></i>Instagram ${S.settings.post_to_instagram?'on':'off'}</div><div><i class="dot ${S.settings.post_to_facebook?'ok':''}"></i>Facebook Page ${S.settings.post_to_facebook?'on':'off'}</div>`}}
+const sig=x=>JSON.stringify([x.queue,x.posted,x.failed,x.settings,x.dirty]);
+async function load(force){const n=await api('/api/state');const changed=!S||sig(n)!==sig(S);S=n;t0=performance.now();
+ if(!CONN)await refreshConn();
+ if(changed||force){const y=window.scrollY;render();window.scrollTo(0,y)}else shell()}
+async function refreshConn(){try{CONN=await api('/api/github')}catch(e){CONN={connected:false,secrets:{}}}}
+function render(){shell();$('#main').innerHTML='';({guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings})[tab]()}
+window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scrollTo(0,0);render()};
 
-function stats(){const q=S.queue,n=q.filter(x=>x.status==='scheduled');
- return `<div class="stats"><div class="stat"><b>${n.length}</b><span>Scheduled</span></div>
- <div class="stat"><b>${q.filter(x=>x.status==='due').length}</b><span>Due now</span></div>
- <div class="stat"><b>${S.posted.length}</b><span>Posted</span></div>
- <div class="stat"><b style="color:${S.failed.length?'var(--bad)':'inherit'}">${S.failed.length}</b><span>Failed</span></div>
- <div class="stat"><b style="font-size:16px">${n[0]?fmt(n[0].when):'—'}</b><span>Next post</span></div></div>`}
+/* ---------- post cards ---------- */
+function thumb(it,cls='thumb'){const f=it.images[0]||it.videos[0];if(!f)return `<div class="${cls} ph">${ic('image',24)}</div>`;
+ const u=fileUrl(it,f);return it.videos.length?`<video class="${cls}" src="${u}#t=1" muted preload="metadata"></video>`:`<img class="${cls}" src="${u}" loading="lazy" alt="">`}
+function card(it){const st=it.status||it.bucket;
+ return `<article class="pc" tabindex="0" onclick="openItem('${it.bucket}','${it.name}')" onkeydown="if(event.key==='Enter')this.click()">
+ <div class="pc-m">${thumb(it)}<span class="kb">${ic(KI[it.kind],13)}${it.images.length>1?it.images.length:''}</span></div>
+ <div class="pc-b"><div class="pc-t"><b>${esc(it.title)}</b>${pill(st)}</div>
+ <div class="pc-w">${ic('clock',14)}<span>${fmtT(it.when)}</span>${it.bucket==='queue'?`<span class="cd" data-cd="${it.when}">${countdown(it.when)}</span>`:''}</div>
+ <p class="pc-c">${esc(it.caption)||'No caption'}</p>${it.error?`<div class="pc-e">${esc(it.error)}</div>`:''}</div></article>`}
+function grouped(items){const g={};items.forEach(it=>(g[(it.when||'').slice(0,10)]??=[]).push(it));
+ return Object.keys(g).map(k=>`<div class="day"><b>${dayLabel(k+'T00:00')}</b><span>${g[k].length} post${g[k].length>1?'s':''}</span></div><div class="pgrid">${g[k].map(card).join('')}</div>`).join('')}
 
-function card(it,actions=''){return `<div class="card"><div class="row">${media(it)}<div class="grow">
- <div><span class="badge b-${it.status||it.bucket}">${it.status||it.bucket}</span><span class="badge">${kindLabel[it.kind]}${it.images.length>1?' ×'+it.images.length:''}</span>
- <span class="when">${fmt(it.when)}</span> <span class="muted">· ${esc(it.title)}</span></div>
- <div class="cap">${esc(it.caption)||'<i>no caption</i>'}</div><div class="muted">${esc(it.hashtags)}</div>
- ${it.error?`<div class="hint err">${esc(it.error)}</div>`:''}</div><div>${actions}</div></div></div>`}
+/* ---------- schedule ---------- */
+let filt='all',query='';
+function statCards(){const q=S.queue;return `<section class="stats">
+ <div class="stat" onclick="go('schedule')"><div class="ico i-acc">${ic('calendar',22)}</div><div><b>${q.filter(x=>x.status==='scheduled').length}</b><span>Scheduled</span></div></div>
+ <div class="stat" onclick="go('schedule')"><div class="ico i-warn">${ic('clock',22)}</div><div><b>${q.filter(x=>x.status!=='scheduled').length}</b><span>Due or overdue</span></div></div>
+ <div class="stat" onclick="go('posted')"><div class="ico i-ok">${ic('check',22)}</div><div><b>${S.posted.length}</b><span>Posted</span></div></div>
+ <div class="stat" onclick="go('failed')"><div class="ico ${S.failed.length?'i-bad':'i-acc'}">${ic('alert',22)}</div><div><b>${S.failed.length}</b><span>Failed</span></div></div></section>`}
+function schedule(){const q=S.queue,next=q.find(x=>x.status==='due')||q.find(x=>x.status==='scheduled')||q[0];
+ let hero='';
+ if(next)hero=`<section class="hero">${thumb(next,'hero-img')}<div><span class="eyebrow">${next.status==='scheduled'?'Next post':'Waiting to go out'}</span>
+  <h2>${dayLabel(next.when)}, ${timeOnly(next.when)}</h2><div class="big cd" data-cd="${next.when}">${countdown(next.when)}</div>
+  <p>${esc(next.caption)||'No caption'}</p><div class="kv">${pill(next.status)}<span class="badge">${ic(KI[next.kind],14)}${KL[next.kind]}${next.images.length>1?' / '+next.images.length+' images':''}</span></div>
+  <button class="btn" onclick="openItem('queue','${next.name}')">${ic('edit',16)}<span>Open and edit</span></button></div></section>`;
+ else hero=`<div class="empty"><div class="ring">${ic('calendar',30)}</div><b>Nothing is scheduled</b><span>Add a photo, carousel or Reel and pick a time. It will publish on its own.</span><button class="btn" style="margin-top:8px" onclick="go('new')">${ic('plus',16)}<span>Create your first post</span></button></div>`;
+ $('#main').innerHTML=statCards()+hero+(q.length?`<div class="bar"><div class="seg" id="seg">${[['all','All'],['image','Photos'],['carousel','Carousels'],['reel','Reels']].map(([k,l])=>`<button class="${filt===k?'on':''}" onclick="setFilt('${k}')">${l}</button>`).join('')}</div>
+  <div class="search">${ic('search',16)}<input id="q" placeholder="Search captions and titles" value="${esc(query)}" oninput="query=this.value;renderList()"></div></div><div id="tl"></div>`:'');
+ if(q.length)renderList()}
+window.setFilt=k=>{filt=k;schedule()};
+function renderList(){const t=query.toLowerCase();const items=S.queue.filter(x=>(filt==='all'||x.kind===filt)&&(!t||(x.title+x.caption+x.hashtags).toLowerCase().includes(t)));
+ $('#tl').innerHTML=items.length?grouped(items):`<div class="empty"><b>No posts match</b><span>Try another filter or search.</span></div>`}
+function listView(b){const items=S[b];
+ const banner=b==='failed'&&items.length?`<div class="note err" style="margin-bottom:14px">${ic('alert',16)}<span>These posts did not go out. Open one to read the reason, fix it, and retry.</span></div>`:'';
+ $('#main').innerHTML=(b==='posted'?statCards():'')+banner+(items.length?grouped(items):`<div class="empty"><div class="ring">${ic(b==='posted'?'check':'alert',30)}</div><b>${b==='posted'?'Nothing posted yet':'No failed posts'}</b><span>${b==='posted'?'Published posts will appear here.':'Good news. Everything that was due has gone out.'}</span></div>`)}
+setInterval(()=>{document.querySelectorAll('[data-cd]').forEach(e=>e.textContent=countdown(e.dataset.cd));
+ if(S){const c=$('#clock span');if(c)c.textContent=new Date(nowMs()).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST'}},15000);
 
-function schedule(){$('#main').innerHTML=stats()+(S.queue.length?S.queue.map(it=>card(it,
- `<button class="btn sec" onclick="edit('${it.name}')">Edit</button> <button class="btn del" onclick="del('queue','${it.name}')">Delete</button>`)).join(''):
- '<div class="empty">Nothing scheduled. Go to “+ New post”.</div>')}
-function list(b){$('#main').innerHTML=(b==='failed'?'':stats())+(S[b].length?S[b].map(it=>card(it,b==='failed'?
- `<button class="btn sec" onclick="retry('${it.name}')">Retry</button> <button class="btn del" onclick="del('failed','${it.name}')">Delete</button>`:'')).join(''):`<div class="empty">Nothing here.</div>`)}
-
+/* ---------- calendar ---------- */
+let calMonth=new Date();
 function calendar(){const y=calMonth.getFullYear(),m=calMonth.getMonth(),first=new Date(y,m,1),days=new Date(y,m+1,0).getDate(),off=(first.getDay()+6)%7;
- const by={};S.queue.concat(S.posted).forEach(it=>{if(!it.when)return;(by[it.when.slice(0,10)]??=[]).push(it)});
- let h=`<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><button class="btn sec" onclick="calMonth=new Date(${y},${m-1},1);render()">‹</button><b>${first.toLocaleString([], {month:'long',year:'numeric'})}</b><button class="btn sec" onclick="calMonth=new Date(${y},${m+1},1);render()">›</button></div><div class="cal">`+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="h">${d}</div>`).join('')+'<div></div>'.repeat(off);
- for(let d=1;d<=days;d++){const k=`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-  h+=`<div class="d ${S.now.slice(0,10)===k?'today':''}"><b>${d}</b>${(by[k]||[]).map(it=>`<i title="${esc(it.title)}">${it.when.slice(11)} ${esc(it.title)}</i>`).join('')}</div>`}
+ const by={};S.queue.concat(S.posted,S.failed).forEach(it=>{if(it.when)(by[it.when.slice(0,10)]??=[]).push(it)});
+ const today=dkey(new Date(nowMs()));
+ let h=`<div class="calhead"><button class="iconbtn" onclick="calMonth=new Date(${y},${m-1},1);calendar()" aria-label="Previous month">${ic('left',16)}</button><b>${first.toLocaleString([], {month:'long',year:'numeric'})}</b>
+  <button class="iconbtn" onclick="calMonth=new Date(${y},${m+1},1);calendar()" aria-label="Next month">${ic('right',16)}</button><button class="btn sec sm" onclick="calMonth=new Date();calendar()">Today</button></div><div class="cal">`
+  +['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div class="h">${d}</div>`).join('')+'<div></div>'.repeat(off);
+ for(let d=1;d<=days;d++){const k=`${y}-${pad(m+1)}-${pad(d)}`,list=(by[k]||[]).sort((a,b)=>a.when<b.when?-1:1),past=k<today;
+  h+=`<div class="d ${k===today?'today':''} ${past?'past':''}" onclick="dayClick('${k}',event)"><div class="dn"><span>${d}</span><span class="add">${ic('plus',14)}</span></div>`+
+   list.slice(0,3).map(it=>`<div class="e ${it.bucket}" onclick="event.stopPropagation();openItem('${it.bucket}','${it.name}')">${thumb(it,'')}<span>${timeOnly(it.when)} ${esc(it.title)}</span></div>`).join('')+(list.length>3?`<div class="more">+${list.length-3} more</div>`:'')+`</div>`}
  $('#main').innerHTML=h+'</div>'}
+window.dayClick=(k,e)=>{if(k<dkey(new Date(nowMs())))return;draft.when=k+'T18:00';go('new')};
 
-function newPost(){
- const d=new Date(S.now);d.setHours(d.getHours()+1,0,0,0);const v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'T'+String(d.getHours()).padStart(2,'0')+':00';
- $('#main').innerHTML=`<div class="card"><div class="drop" id="drop">Drop images or a video here, or click to choose<br><small>1 image = photo · 2–10 images = carousel · 1 video = Reel</small>
- <input type="file" id="fi" multiple accept=".jpg,.jpeg,.png,.mp4,.mov" hidden></div><div class="prev" id="prev"></div><div id="kind"></div>
- <div class="grid2"><div><label>Title (for your reference)</label><input id="title" placeholder="living-room-makeover"></div>
- <div><label>Post date & time (${esc(S.settings.timezone)})</label><input type="datetime-local" id="when" value="${v}"></div></div>
- <label>Caption <button class="btn sec" id="gen" type="button" style="padding:3px 12px;margin-left:8px">✨ Auto-generate caption & hashtags</button> <span id="genst" class="muted"></span></label><textarea id="cap" placeholder="Write your caption… or let ✨ Auto-generate write it from your image"></textarea>
- <label>Hashtags (leave empty to use your defaults)</label><textarea id="tags" style="min-height:60px" placeholder="${esc(S.settings.default_hashtags)}"></textarea>
- <div id="msg"></div><p><button class="btn" id="go">Schedule post</button></p></div>`;
- const drop=$('#drop'),fi=$('#fi');drop.onclick=()=>fi.click();fi.onchange=()=>add(fi.files);
+/* ---------- composer ---------- */
+let files=[],draft={title:'',when:'',cap:'',tags:''},pvIdx=0,genBusy=false,dragFrom=null;
+const IGMIN=0.8,IGMAX=1.91;
+function defaultWhen(){const d=new Date(nowMs());d.setHours(d.getHours()+1,0,0,0);return isoLocal(d)}
+function chipsHTML(){const n=new Date(nowMs()),hr=new Date(n);hr.setHours(n.getHours()+1,0,0,0);const t6=new Date(n);t6.setHours(18,0,0,0);
+ const tm=h=>{const d=new Date(n);d.setDate(d.getDate()+1);d.setHours(h,0,0,0);return d};
+ const a=[['In 1 hour',hr]];if(t6>n)a.push(['Today, 6 PM',t6]);a.push(['Tomorrow, 9 AM',tm(9)],['Tomorrow, 6 PM',tm(18)]);
+ return a.map(([l,d])=>`<button type="button" class="chip ${draft.when===isoLocal(d)?'on':''}" onclick="setWhen('${isoLocal(d)}')">${l}</button>`).join('')}
+window.setWhen=v=>{draft.when=v;$('#when').value=v;$('#chips').innerHTML=chipsHTML();updWhenInfo();updPreview()};
+function updWhenInfo(){const e=$('#whenInfo');if(!e||!draft.when)return;const ms=new Date(draft.when)-nowMs();
+ e.innerHTML=ms<0?`${ic('alert',15)}<span>This time has passed. It will go out on the next run.</span>`:`${ic('clock',15)}<span>Publishes ${dayLabel(draft.when).toLowerCase()} at ${timeOnly(draft.when)}, ${countdown(draft.when)}</span>`}
+function newPost(){if(!draft.when)draft.when=defaultWhen();
+ $('#main').innerHTML=`<div class="composer"><div>
+  <section class="card"><h3><span class="stepno">1</span>Media</h3><p class="sub">One image is a photo post, 2 to 10 images make a carousel, one video becomes a Reel.</p>
+   <div class="drop" id="drop" tabindex="0"><div class="big">${ic('upload',24)}</div><b style="color:var(--tx)">Drop files here, or click to browse</b><br><small>JPG images or MP4/MOV video</small>
+   <input type="file" id="fi" multiple accept=".jpg,.jpeg,.png,.mp4,.mov" hidden></div><div class="mgrid" id="mgrid"></div><div class="notes" id="notes"></div></section>
+  <section class="card"><h3><span class="stepno">2</span>When to publish</h3><p class="sub">Times are in ${esc(S.settings.timezone)}.</p>
+   <div class="chips" id="chips">${chipsHTML()}</div><div class="grid2"><div><label for="when">Date and time</label><input type="datetime-local" id="when" value="${draft.when}"></div>
+   <div><label for="title">Title (only for you)</label><input id="title" placeholder="living-room-makeover" value="${esc(draft.title)}"></div></div>
+   <div class="note" id="whenInfo" style="margin-top:12px"></div></section>
+  <section class="card"><h3><span class="stepno">3</span>Caption and hashtags</h3><p class="sub">Write your own, or let it read your image and write them for you.</p>
+   <div class="fh"><label for="cap">Caption</label><span class="grow"></span><span class="cnt" id="capc"></span><button class="btn sec sm" id="gen" type="button">${ic('spark',15)}<span>Generate with AI</span></button></div>
+   <div class="cwrap" id="cwrap"><textarea id="cap" placeholder="Write a caption, or press Generate with AI">${esc(draft.cap)}</textarea></div>
+   <div class="fh"><label for="tags">Hashtags</label><span class="grow"></span><span class="cnt" id="tagc"></span></div>
+   <textarea id="tags" style="min-height:76px" placeholder="${esc(S.settings.default_hashtags)}">${esc(draft.tags)}</textarea>
+   <div class="muted" style="font-size:12.5px;margin-top:6px">Leave hashtags empty to use your saved defaults.</div><div id="genst" style="margin-top:8px"></div></section>
+  <div style="display:flex;gap:12px;align-items:center"><button class="btn" id="go">${ic('calendar',17)}<span>Schedule post</span></button><span class="muted" id="msg"></span></div>
+ </div><aside class="pv"><div class="pvh"><b style="color:var(--tx)">Preview</b><span>Approximate Instagram view</span></div>
+  <div class="ig"><div class="ig-top"><div class="av">A</div><div><b>Your account</b><small id="pvwhen"></small></div></div><div class="ig-m" id="pvm"></div><div id="pvd"></div><div class="ig-b" id="pvc"></div></div></aside></div>`;
+ const drop=$('#drop'),fi=$('#fi');drop.onclick=()=>fi.click();drop.onkeydown=e=>{if(e.key==='Enter')fi.click()};fi.onchange=()=>{add(fi.files);fi.value=''};
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
- $('#go').onclick=submit;$('#gen').onclick=()=>autoGen(true);showFiles();
-}
-function add(fl){const first=!files.length;files=files.concat([...fl]);showFiles();if(first&&!$('#cap').value.trim())autoGen(false)}
-function kindOf(){const v=files.filter(f=>/\.(mp4|mov)$/i.test(f.name)),i=files.filter(f=>/\.(jpe?g|png)$/i.test(f.name));
- if(v.length>1)return['err','Only one video per post.'];if(v.length&&i.length)return['err','Mix of video and images is not allowed. Remove one.'];
- if(i.length>10)return['err','A carousel can have at most 10 images.'];if(v.length)return['ok','🎬 This will post as a Reel (Instagram) + video (Facebook).'];
- if(i.length>1)return['ok',`🖼 This will post as a ${i.length}-image carousel.`];if(i.length)return['ok','📷 This will post as a single photo.'];return['','']}
-function showFiles(){const p=$('#prev');if(!p)return;p.innerHTML=files.map((f,i)=>{const u=URL.createObjectURL(f);return `<div class="p">${/video/.test(f.type)?`<video src="${u}" muted></video>`:`<img src="${u}">`}<button class="x" onclick="files.splice(${i},1);showFiles()">×</button></div>`}).join('');
- const[k,t]=kindOf();$('#kind').innerHTML=t?`<div class="hint ${k==='err'?'err':''}">${t}</div>`:''}
-async function submit(){const[k,t]=kindOf(),m=$('#msg');m.innerHTML='';
- if(!files.length||k==='err'){m.innerHTML=`<div class="hint err">${t||'Add at least one image or a video.'}</div>`;return}
- if(!$('#when').value){m.innerHTML='<div class="hint err">Pick a date and time.</div>';return}
- if(new Date($('#when').value)<new Date(S.now)&&!confirm('That time is in the past — it will post at the next run. Continue?'))return;
- $('#go').disabled=true;$('#go').textContent='Saving…';
- try{const r=await api('/api/create',{title:$('#title').value||'post',when:$('#when').value,caption:$('#cap').value,hashtags:$('#tags').value});
-  for(const[i,f]of files.entries()){const ext=f.name.slice(f.name.lastIndexOf('.'));const nm=String(i+1).padStart(2,'0')+ext.toLowerCase();
-   const res=await fetch(`/api/upload?name=${encodeURIComponent(r.name)}&file=${encodeURIComponent(nm)}`,{method:'POST',body:f});if(!res.ok)throw new Error((await res.json()).error)}
-  files=[];toast('Scheduled ✔  — now click “Send to GitHub”');tab='schedule';await load()}
- catch(e){m.innerHTML=`<div class="hint err">${esc(e.message)}</div>`;$('#go').disabled=false;$('#go').textContent='Schedule post'}}
-
-function frameOf(file){return new Promise(res=>{const url=URL.createObjectURL(file),isV=/video/.test(file.type),el=document.createElement(isV?'video':'img');
+ $('#when').oninput=e=>{draft.when=e.target.value;$('#chips').innerHTML=chipsHTML();updWhenInfo();updPreview()};
+ $('#title').oninput=e=>draft.title=e.target.value;
+ $('#cap').oninput=e=>{draft.cap=e.target.value;updCounts();updPreview()};$('#tags').oninput=e=>{draft.tags=e.target.value;updCounts();updPreview()};
+ $('#gen').onclick=()=>autoGen(true);$('#go').onclick=submit;
+ updMedia();updCounts();updWhenInfo();updPreview()}
+function updCounts(){const c=draft.cap.length,t=(draft.tags.match(/#\w+/g)||[]).length;
+ $('#capc').textContent=`${c} / 2200`;$('#capc').classList.toggle('over',c>2200);$('#tagc').textContent=`${t} / 30 hashtags`;$('#tagc').classList.toggle('over',t>30)}
+function add(fl){const first=!files.length;
+ [...fl].forEach(f=>{const isV=/\.(mp4|mov)$/i.test(f.name),isI=/\.(jpe?g|png)$/i.test(f.name);if(!isV&&!isI)return;
+  const o={file:f,url:URL.createObjectURL(f),kind:isV?'vid':'img',w:0,h:0};files.push(o);
+  if(isV){const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>{o.w=v.videoWidth;o.h=v.videoHeight;o.dur=v.duration;updMedia()};v.src=o.url}
+  else{const im=new Image();im.onload=()=>{o.w=im.naturalWidth;o.h=im.naturalHeight;updMedia()};im.src=o.url}});
+ pvIdx=0;updMedia();if(first&&files.length&&!draft.cap.trim())autoGen(false)}
+window.rmFile=i=>{files.splice(i,1);pvIdx=0;updMedia()};
+function analyse(){const v=files.filter(f=>f.kind==='vid'),im=files.filter(f=>f.kind==='img'),errs=[],warns=[];let ok='';
+ if(!files.length)return{errs,warns,ok:''};
+ if(v.length>1)errs.push('Only one video per post. Remove the extra videos.');
+ if(v.length&&im.length)errs.push('You cannot mix a video with images. Remove one of them.');
+ if(im.length>10)errs.push('A carousel can have at most 10 images.');
+ v.forEach(f=>{if(f.file.size>95*1048576)errs.push(`The video is ${fmtBytes(f.file.size)}. GitHub rejects files over 100 MB, so compress it first.`);
+  if(f.h&&f.w/f.h>0.7)warns.push('Reels look best vertical (9:16). This video is not vertical, so it may be cropped.')});
+ im.forEach((f,i)=>{if(f.w&&f.h){const r=f.w/f.h;if(r<IGMIN||r>IGMAX)warns.push(`Image ${i+1} is ${f.w}x${f.h}. Instagram needs a ratio between 4:5 and 1.91:1, so crop it first.`)}
+  if(f.file.size>8*1048576)warns.push(`Image ${i+1} is ${fmtBytes(f.file.size)}. Instagram limits photos to 8 MB.`);
+  if(/\.png$/i.test(f.file.name))warns.push(`Image ${i+1} is a PNG. Instagram officially accepts JPG only, so convert it to be safe.`)});
+ if(im.length>1){const rs=im.filter(f=>f.w).map(f=>(f.w/f.h).toFixed(2));if(new Set(rs).size>1)warns.push('The images have different shapes. Instagram crops all slides to match the first one.')}
+ if(v.length===1&&!im.length)ok='Posts as a Reel on Instagram and a video on your Facebook Page.';else if(im.length>1)ok=`Posts as a carousel of ${im.length} images.`;else if(im.length===1)ok='Posts as a single photo.';
+ return{errs,warns,ok}}
+function updMedia(){const g=$('#mgrid');if(!g)return;
+ g.innerHTML=files.map((f,i)=>`<div class="mt" draggable="true" ondragstart="dragFrom=${i}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="dropOn(${i},event)">
+  ${f.kind==='vid'?`<video src="${f.url}#t=1" muted></video>`:`<img src="${f.url}" alt="">`}<span class="ord">${i+1}</span>
+  <button class="rm" type="button" onclick="rmFile(${i})" aria-label="Remove">${ic('x',14)}</button><div class="mi">${f.w?f.w+'x'+f.h+' / ':''}${fmtBytes(f.file.size)}</div></div>`).join('');
+ $('#drop').classList.toggle('compact',files.length>0);
+ const a=analyse();$('#notes').innerHTML=a.errs.map(t=>`<div class="note err">${ic('alert',16)}<span>${esc(t)}</span></div>`).join('')+a.warns.map(t=>`<div class="note warn">${ic('info',16)}<span>${esc(t)}</span></div>`).join('')
+  +(a.ok&&!a.errs.length?`<div class="note okk">${ic('check',16)}<span>${a.ok}${files.length>1?' Drag the tiles to change the order.':''}</span></div>`:'');updPreview()}
+window.dropOn=(i,e)=>{e.preventDefault();if(dragFrom===null||dragFrom===i){dragFrom=null;return}const [m]=files.splice(dragFrom,1);files.splice(i,0,m);dragFrom=null;pvIdx=0;updMedia()};
+function updPreview(){const m=$('#pvm');if(!m)return;const f=files[Math.min(pvIdx,files.length-1)];
+ $('#pvwhen').textContent=draft.when?`${dayLabel(draft.when)}, ${timeOnly(draft.when)}`:'';
+ if(!f){m.innerHTML=`<div style="text-align:center">${ic('image',34)}<div style="margin-top:6px">Add media to see a preview</div></div>`;$('#pvd').innerHTML=''}
+ else{m.innerHTML=(f.kind==='vid'?`<video src="${f.url}#t=1" muted></video><span class="tag">${ic('film',13)} Reel</span>`:`<img src="${f.url}" alt="">`)+(files.length>1?`<span class="tag">${pvIdx+1}/${files.length}</span><button class="nav l" onclick="pvGo(-1)" aria-label="Previous">${ic('left',16)}</button><button class="nav r" onclick="pvGo(1)" aria-label="Next">${ic('right',16)}</button>`:'');
+  $('#pvd').innerHTML=files.length>1?`<div class="dots">${files.map((_,i)=>`<i class="${i===pvIdx?'on':''}"></i>`).join('')}</div>`:''}
+ const cap=draft.cap.trim(),tags=draft.tags.trim()||S.settings.default_hashtags||'';
+ const short=cap.length>125?esc(cap.slice(0,125))+'<span class="mr">... more</span>':esc(cap);
+ $('#pvc').innerHTML=(cap?`<b>your_account</b> ${short}`:'<span class="mr">Your caption will appear here</span>')+(tags?`\n<span class="ht">${esc(tags)}</span>`:'')}
+window.pvGo=d=>{pvIdx=(pvIdx+d+files.length)%files.length;updPreview()};
+async function submit(){const a=analyse(),m=$('#msg');m.textContent='';
+ if(!files.length){m.innerHTML='<span style="color:var(--bad)">Add at least one image or a video.</span>';return}
+ if(a.errs.length){m.innerHTML='<span style="color:var(--bad)">Fix the red items above first.</span>';return}
+ if(!draft.when){m.innerHTML='<span style="color:var(--bad)">Pick a date and time.</span>';return}
+ if(new Date(draft.when)<nowMs()&&!await ask('This time has passed','The post will go out on the next run instead. Continue?','Schedule anyway'))return;
+ if(!draft.cap.trim()&&!await ask('No caption','This post has no caption. Only your hashtags will be published. Continue?','Schedule anyway'))return;
+ const b=$('#go');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Saving...</span>';
+ try{const r=await api('/api/create',{title:draft.title||'post',when:draft.when,caption:draft.cap,hashtags:draft.tags});
+  for(const[i,f]of files.entries()){const ext=f.file.name.slice(f.file.name.lastIndexOf('.')).toLowerCase();
+   const res=await fetch(`/api/upload?name=${encodeURIComponent(r.name)}&file=${encodeURIComponent(pad(i+1)+ext)}`,{method:'POST',body:f.file});if(!res.ok)throw new Error((await res.json()).error)}
+  files=[];draft={title:'',when:'',cap:'',tags:''};tab='schedule';await load(true);
+  toast('Post scheduled. Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
+ catch(e){m.innerHTML=`<span style="color:var(--bad)">${esc(e.message)}</span>`;b.disabled=false;b.innerHTML=ic('calendar',17)+'<span>Schedule post</span>'}}
+function frameOf(o){return new Promise(res=>{const el=document.createElement(o.kind==='vid'?'video':'img');
  const done=()=>{const c=document.createElement('canvas'),w=el.videoWidth||el.naturalWidth,h=el.videoHeight||el.naturalHeight,k=Math.min(1,1024/Math.max(w,h));
-  c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.8))};
- if(isV){el.muted=true;el.preload='auto';el.src=url;el.onloadeddata=()=>{el.currentTime=Math.min(1,(el.duration||1)/2)};el.onseeked=done}else{el.onload=done;el.src=url}
+  c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};
+ if(o.kind==='vid'){el.muted=true;el.preload='auto';el.src=o.url;el.onloadeddata=()=>{el.currentTime=Math.min(1,(el.duration||1)/2)};el.onseeked=done}else{el.onload=done;el.src=o.url}
  el.onerror=()=>res(null)})}
-let genBusy=false;
-async function autoGen(manual){if(genBusy)return;if(!files.length&&!$('#title').value.trim()){toast('Add an image first');return}
- genBusy=true;const b=$('#gen'),st=$('#genst');b.disabled=true;st.textContent='✨ writing… (10–40 s)';
+async function autoGen(manual){if(genBusy)return;if(!files.length&&!draft.title.trim()){toast('Add an image first, or type a title to describe the post.','err');return}
+ genBusy=true;const b=$('#gen'),st=$('#genst');b.disabled=true;$('#cwrap').classList.add('gen');st.innerHTML=`<div class="note">${ic('spark',16)}<span>Reading your media and writing. This takes 10 to 40 seconds.</span></div>`;
  try{const imgs=(await Promise.all(files.slice(0,3).map(frameOf))).filter(Boolean);
-  const r=await api('/api/generate',{images:imgs,hint:$('#title').value});
-  if(!r.ok)throw new Error(r.message);
-  if(manual||!$('#cap').value.trim()){$('#cap').value=r.caption;$('#tags').value=r.hashtags}
-  st.textContent='✔ done — edit if you like'}
- catch(e){st.innerHTML='<span style="color:var(--bad)">'+esc(e.message)+'</span>'}
- genBusy=false;b.disabled=false}
+  const r=await api('/api/generate',{images:imgs,hint:draft.title});if(!r.ok)throw new Error(r.message);
+  if(manual||!draft.cap.trim()){draft.cap=r.caption;draft.tags=r.hashtags;if($('#cap')){$('#cap').value=r.caption;$('#tags').value=r.hashtags;updCounts();updPreview()}}
+  st.innerHTML=`<div class="note okk">${ic('check',16)}<span>Done. Edit anything you like before scheduling.</span></div>`}
+ catch(e){st.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(e.message)}</span></div>`}
+ genBusy=false;if(b){b.disabled=false}const w=$('#cwrap');if(w)w.classList.remove('gen')}
 
-window.edit=n=>{const it=S.queue.find(x=>x.name===n);$('#dlg').innerHTML=`<h3>Edit post</h3><label>Date & time</label><input type="datetime-local" id="ew" value="${it.when}">
- <label>Caption</label><textarea id="ec">${esc(it.caption)}</textarea><label>Hashtags</label><textarea id="et" style="min-height:60px">${esc(it.hashtags)}</textarea>
- <p><button class="btn" id="es">Save</button> <button class="btn sec" onclick="$('#dlg').close()">Cancel</button></p>`;$('#dlg').showModal();
- $('#es').onclick=async()=>{try{await api('/api/update',{name:n,when:$('#ew').value,caption:$('#ec').value,hashtags:$('#et').value});$('#dlg').close();toast('Saved');load()}catch(e){toast(e.message)}}}
-window.del=async(b,n)=>{if(!confirm('Delete this post?'))return;await api('/api/delete',{bucket:b,name:n});load()}
-window.retry=n=>{const d=new Date(S.now);d.setMinutes(d.getMinutes()+5);const v=d.toISOString().slice(0,16);
- $('#dlg').innerHTML=`<h3>Retry post</h3><label>New date & time</label><input type="datetime-local" id="rw" value="${v}"><p><button class="btn" id="rs">Reschedule</button> <button class="btn sec" onclick="$('#dlg').close()">Cancel</button></p>`;$('#dlg').showModal();
- $('#rs').onclick=async()=>{await api('/api/retry',{name:n,when:$('#rw').value});$('#dlg').close();toast('Moved back to schedule');load()}}
+/* ---------- drawer ---------- */
+let cur=null;
+function closeDrawer(){document.body.classList.remove('dopen');cur=null}
+$('#scrim').onclick=closeDrawer;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();
+ if(e.key==='n'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&!document.querySelector('dialog[open]')){e.preventDefault();go('new')}});
+window.openItem=(b,n)=>{const it=S[b].find(x=>x.name===n);if(!it)return;cur={it,i:0};drawer()};
+function drawer(){const it=cur.it,all=[...it.images.map(f=>['i',f]),...it.videos.map(f=>['v',f])],st=it.status||it.bucket,edit=it.bucket==='queue';
+ const cc=all[cur.i];let media;
+ if(!cc)media=`<div class="viewer"><div style="text-align:center">${ic('image',34)}<div style="margin-top:6px">${it.bucket==='posted'?'Media is removed from GitHub after posting':'No media'}</div></div></div>`;
+ else media=`<div class="viewer">${cc[0]==='v'?`<video controls src="${fileUrl(it,cc[1])}"></video>`:`<img src="${fileUrl(it,cc[1])}" alt="">`}${all.length>1?`<button class="nav l" onclick="cur.i=(cur.i-1+${all.length})%${all.length};drawer()" aria-label="Previous">${ic('left',16)}</button><button class="nav r" onclick="cur.i=(cur.i+1)%${all.length};drawer()" aria-label="Next">${ic('right',16)}</button>`:''}</div>`+(all.length>1?`<div class="dots">${all.map((_,i)=>`<i class="${i===cur.i?'on':''}"></i>`).join('')}</div>`:'');
+ $('#drawer').innerHTML=`<div class="dh"><h3>${esc(it.title)}</h3>${pill(st)}<button class="iconbtn" onclick="closeDrawer()" aria-label="Close">${ic('x',16)}</button></div>
+ <div class="db">${media}<div class="kv"><span class="badge">${ic(KI[it.kind],14)}${KL[it.kind]}</span><span class="badge">${ic('clock',14)}${fmtT(it.when)}</span>${edit?`<span class="badge" data-cd="${it.when}">${countdown(it.when)}</span>`:''}</div>
+ ${it.error?`<div class="errbox">${esc(it.error)}</div>`:''}
+ ${edit?`<label for="d_w">Date and time</label><input type="datetime-local" id="d_w" value="${it.when}">
+  <div class="fh"><label for="d_c">Caption</label><span class="grow"></span><span class="cnt" id="d_cc"></span></div><textarea id="d_c">${esc(it.caption)}</textarea>
+  <label for="d_t">Hashtags</label><textarea id="d_t" style="min-height:76px">${esc(it.hashtags)}</textarea>
+  <div class="note" style="margin-top:12px">${ic('info',16)}<span>After saving, click Send to GitHub so the change reaches the publisher.</span></div>`
+ :`<label>Caption</label><div class="ro">${esc(it.caption)||'No caption'}</div><label>Hashtags</label><div class="ro">${esc(it.hashtags)||'None'}</div>`}</div>
+ <div class="df">${edit?`<button class="btn danger" onclick="delItem()">${ic('trash',16)}<span>Delete</span></button><span style="flex:1"></span><button class="btn sec" onclick="copyCap()">${ic('copy',16)}<span>Copy</span></button><button class="btn" id="d_s">Save changes</button>`
+  :it.bucket==='failed'?`<button class="btn danger" onclick="delItem()">${ic('trash',16)}<span>Delete</span></button><span style="flex:1"></span><button class="btn" onclick="retryItem()">${ic('refresh',16)}<span>Retry</span></button>`
+  :`<span style="flex:1"></span><button class="btn sec" onclick="copyCap()">${ic('copy',16)}<span>Copy caption</span></button>`}</div>`;
+ document.body.classList.add('dopen');
+ if(edit){const c=()=>$('#d_cc').textContent=`${$('#d_c').value.length} / 2200`;$('#d_c').oninput=c;c();
+  $('#d_s').onclick=async()=>{try{await api('/api/update',{name:it.name,when:$('#d_w').value,caption:$('#d_c').value,hashtags:$('#d_t').value});closeDrawer();await load(true);toast('Changes saved. Send to GitHub to publish them.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}catch(e){toast(e.message,'err')}}}}
+window.copyCap=()=>{const it=cur.it,t=$('#d_c')?$('#d_c').value+'\n\n'+$('#d_t').value:it.caption+'\n\n'+it.hashtags;navigator.clipboard.writeText(t.trim());toast('Caption copied')};
+window.delItem=async()=>{const it=cur.it;if(!await ask('Delete this post?','This removes it for good. It cannot be undone.','Delete',true))return;
+ await api('/api/delete',{bucket:it.bucket,name:it.name});closeDrawer();await load(true);toast('Post deleted')};
+window.retryItem=()=>{const it=cur.it,d=new Date(nowMs());d.setMinutes(d.getMinutes()+5);const dl=$('#dlg');
+ dl.innerHTML=`<h3>Retry this post</h3><p class="muted" style="margin:0">Choose a new time. It returns to the schedule.</p><label for="rw">New date and time</label><input type="datetime-local" id="rw" value="${isoLocal(d)}"><div class="dact"><button class="btn ghost" onclick="$('#dlg').close()">Cancel</button><button class="btn" id="rs">Reschedule</button></div>`;dl.showModal();
+ $('#rs').onclick=async()=>{await api('/api/retry',{name:it.name,when:$('#rw').value});dl.close();closeDrawer();await load(true);toast('Moved back to the schedule. Send to GitHub next.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}};
 
-function settings(){const s=S.settings;$('#main').innerHTML=`<div class="card"><h3 style="margin-top:0">Settings</h3>
- <div class="grid2"><div><label>Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label>Max lateness (minutes) — older posts are skipped</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
- <label>Default hashtags</label><textarea id="s_ht" style="min-height:60px">${esc(s.default_hashtags)}</textarea>
- <label>Brand note for auto-captions (tone, language, what you sell)</label><textarea id="s_bn" style="min-height:60px">${esc(s.brand_note)}</textarea>
- <label>GitHub repo (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo">
- <label><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''} style="width:auto"> Post to Instagram</label>
- <label><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''} style="width:auto"> Post to Facebook Page</label>
- <p><button class="btn" id="ss">Save settings</button></p></div>
- <div class="card" id="gh"><h3 style="margin-top:0">Step 1 · Connect GitHub</h3><p class="muted">Loading…</p></div>
- <div class="card"><h3 style="margin-top:0">Step 2 · Meta credentials</h3>
- <p class="muted"><b>Easiest:</b> paste your token and let the dashboard find the rest.</p>
- <label>Access token from Graph API Explorer</label><input type="password" id="a_t" autocomplete="off" placeholder="EAA…">
- <label>App secret <span class="muted">(developers.facebook.com → your app → Settings → Basic → Show). Makes the token long-lasting.</span></label><input type="password" id="a_s" autocomplete="off">
- <p><button class="btn" id="a_b">Find my Pages</button></p><div id="a_out"></div></div>
- <div class="card"><h3 style="margin-top:0">Or enter manually</h3>
- <p class="muted">Checked with Meta first, then saved into GitHub's encrypted secrets. They are never stored on this PC and never shown again.</p>
- <label>Access token (long-lived Page access token) <span id="st_t"></span></label><input type="password" id="m_t" autocomplete="off" placeholder="paste token">
- <div class="grid2"><div><label>Instagram user ID <span id="st_i"></span></label><input id="m_i" placeholder="17841…"></div>
- <div><label>Facebook Page ID <span id="st_f"></span></label><input id="m_f" placeholder="1234…"></div></div>
- <div id="m_msg"></div><p><button class="btn" id="m_s">Verify & save</button></p></div>`;
- githubCard();
- $('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
- $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Saved');load()}}
-
-
+/* ---------- settings ---------- */
+function settings(){const s=S.settings;$('#main').innerHTML=`
+ <div class="stat3"><div class="card" id="gh"><h3>GitHub</h3><p class="sub">Loading...</p></div>
+ <div class="card"><h3>Meta credentials</h3><p class="sub">Stored as encrypted GitHub secrets. Never kept on this PC.</p>
+  <div class="kv"><span class="badge">Token <span id="st_t"></span></span><span class="badge">Instagram ID <span id="st_i"></span></span><span class="badge">Page ID <span id="st_f"></span></span></div></div></div>
+ <section class="card"><h3>Posting</h3><p class="sub">Where posts go, and how strict the timing is.</p>
+  <label class="sw"><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''}><span></span>Post to Instagram</label>
+  <label class="sw"><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''}><span></span>Post to Facebook Page</label>
+  <div class="grid2"><div><label for="s_tz">Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label for="s_gr">Skip posts later than (minutes)</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
+  <label for="s_repo">GitHub repository (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo"></section>
+ <section class="card"><h3>Captions</h3><p class="sub">Used by Generate with AI and as the fallback hashtags.</p>
+  <label for="s_bn">Brand note: tone, language, what you sell</label><textarea id="s_bn" style="min-height:76px">${esc(s.brand_note)}</textarea>
+  <label for="s_ht">Default hashtags</label><textarea id="s_ht" style="min-height:76px">${esc(s.default_hashtags)}</textarea>
+  <label class="sw"><input type="checkbox" id="s_em" ${s.caption_emojis?'checked':''}><span></span>Allow emojis in generated captions</label>
+  <button class="btn" id="ss">Save settings</button></section>
+ <section class="card"><h3>Find your Page and Instagram automatically</h3><p class="sub">Paste a token from Graph API Explorer. The dashboard finds your Pages and makes the token long-lasting.</p>
+  <label for="a_t">Access token</label><input type="password" id="a_t" autocomplete="off" placeholder="EAA...">
+  <label for="a_s">App secret (developers.facebook.com, your app, Settings, Basic)</label><input type="password" id="a_s" autocomplete="off">
+  <p><button class="btn sec" id="a_b">Find my Pages</button></p><div id="a_out"></div></section>
+ <section class="card"><h3>Or enter credentials manually</h3><p class="sub">Checked with Meta first, then saved. Leave a box empty to keep its current value.</p>
+  <label for="m_t">Access token (never-expiring Page or System User token)</label><input type="password" id="m_t" autocomplete="off" placeholder="Paste token">
+  <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
+  <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
+ githubCard();$('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
+ $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
- try{g=await api('/api/github')}catch(e){el.innerHTML=`<h3 style="margin-top:0">Step 1 · Connect GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). The dashboard server is probably an old version — close its black window and double-click “Open Dashboard.bat” again.</div>`;return}
- const tick=(ok)=>ok?'<b style="color:var(--ok)">✔ saved</b>':'<b style="color:var(--warn)">not set</b>';
- for(const[k,id]of[['META_ACCESS_TOKEN','st_t'],['IG_USER_ID','st_i'],['FB_PAGE_ID','st_f']])$('#'+id).innerHTML=g.connected?tick(g.secrets[k]):'';
- el.innerHTML=`<h3 style="margin-top:0">Step 1 · Connect GitHub</h3>`+(g.connected?
-  `<p>✔ Connected to <b>${esc(g.repo)}</b> <span class="muted">(signed in as ${esc(g.login)})</span></p>`:
-  g.login?`<p class="muted">Signed in to GitHub as <b>${esc(g.login)}</b>. This creates a <b>public</b> repo (needed so Meta can fetch your media) and uploads this project.</p>
-   <label>Repo name</label><input id="g_r" placeholder="my-auto-poster" value="${esc(g.repo)}"><p><button class="btn" id="g_b">Create repo & connect</button></p><div id="g_m"></div>`:
-  `<div class="hint err">GitHub CLI isn't signed in. Open a terminal and run <b>gh auth login</b>, then reload.</div>`);
- if($('#g_b'))$('#g_b').onclick=async()=>{const b=$('#g_b');b.disabled=true;b.textContent='Creating…';
+ try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
+ const tick=ok=>ok?'<b style="color:var(--ok)">saved</b>':'<b style="color:var(--warn)">not set</b>';
+ for(const[k,id]of[['META_ACCESS_TOKEN','st_t'],['IG_USER_ID','st_i'],['FB_PAGE_ID','st_f']]){const e=$('#'+id);if(e)e.innerHTML=g.connected?tick(g.secrets[k]):'<b style="color:var(--warn)">n/a</b>'}
+ el.innerHTML=`<h3>GitHub</h3>`+(g.connected?`<p class="sub">Publishing runs from this repository.</p><div class="kv"><span class="pill p-posted">Connected</span><b>${esc(g.repo)}</b></div><div class="muted">Signed in as ${esc(g.login)}</div>`:
+  g.login?`<p class="sub">Signed in as <b>${esc(g.login)}</b>. This creates a public repository, which Meta needs to fetch your media, and uploads the project.</p>
+   <label for="g_r">Repository name</label><input id="g_r" placeholder="my-auto-poster" value="${esc(g.repo)}"><p><button class="btn" id="g_b">Create repository and connect</button></p><div id="g_m"></div>`:
+  `<div class="hint err">GitHub CLI is not signed in. Open PowerShell, run <b>gh auth login</b>, then reload.</div>`);
+ if($('#g_b'))$('#g_b').onclick=async()=>{const b=$('#g_b');b.disabled=true;b.textContent='Creating...';
   const r=await api('/api/connect',{repo:$('#g_r').value.trim()});
-  if(r.ok){toast('Connected ✔');await load()}else{$('#g_m').innerHTML=`<div class="hint err"><pre>${esc(r.output)}</pre></div>`;b.disabled=false;b.textContent='Create repo & connect'}}}
-async function saveSecrets(){const b=$('#m_s'),m=$('#m_msg');b.disabled=true;b.textContent='Checking with Meta…';
+  if(r.ok){toast('GitHub connected');await load(true)}else{$('#g_m').innerHTML=`<div class="hint err"><pre>${esc(r.output)}</pre></div>`;b.disabled=false;b.textContent='Create repository and connect'}}}
+async function saveSecrets(){const b=$('#m_s'),m=$('#m_msg');b.disabled=true;b.textContent='Checking with Meta...';
  const r=await api('/api/secrets',{token:$('#m_t').value,ig_id:$('#m_i').value,fb_id:$('#m_f').value});
- const info=Object.entries(r.info||{}).map(([k,v])=>`${k==='instagram'?'Instagram':'Facebook Page'}: <b>${esc(v)}</b>`).join(' · ');
- m.innerHTML=`<div class="hint ${r.ok?'':'err'}">${r.ok?'✔ ':''}${esc(r.message)} ${info}</div>`;
- if(r.ok){$('#m_t').value='';githubCard()}b.disabled=false;b.textContent='Verify & save'}
-
-window.pages=[];
-async function findPages(){const b=$('#a_b'),o=$('#a_out');b.disabled=true;b.textContent='Asking Meta…';
+ const info=Object.entries(r.info||{}).map(([k,v])=>`${k==='instagram'?'Instagram':'Facebook Page'}: <b>${esc(v)}</b>`).join(' / ');
+ m.innerHTML=`<div class="note ${r.ok?'okk':'err'}">${ic(r.ok?'check':'alert',16)}<span>${esc(r.message)} ${info}</span></div>`;
+ if(r.ok){$('#m_t').value='';githubCard();refreshConn().then(shell)}b.disabled=false;b.textContent='Verify and save'}
+async function findPages(){const b=$('#a_b'),o=$('#a_out');b.disabled=true;b.textContent='Asking Meta...';
  try{const r=await api('/api/meta_lookup',{token:$('#a_t').value,app_secret:$('#a_s').value});
-  if(!r.ok){o.innerHTML=`<div class="hint err">${esc(r.message)}</div>`}else{window.pages=r.pages;
-   o.innerHTML=r.notes.map(n=>`<div class="hint err">${esc(n)}</div>`).join('')+(r.long_lived?'<div class="hint">✔ Made long-lasting</div>':'')+
-    r.pages.map((p,i)=>`<div class="card"><div class="row"><div class="grow"><b>${esc(p.name)}</b> <span class="muted">Page ${esc(p.id)}</span><br>Instagram: ${p.ig_username?'<b>@'+esc(p.ig_username)+'</b> <span class="muted">'+esc(p.ig_id)+'</span>':'<span style="color:var(--bad)">not linked to this Page</span>'}</div>
-     ${p.ig_id?`<button class="btn" onclick="usePage('${p.id}')">Use this</button>`:''}</div></div>`).join('')}}
- catch(e){o.innerHTML=`<div class="hint err">${esc(e.message)}</div>`}
+  if(!r.ok)o.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(r.message)}</span></div>`;
+  else o.innerHTML=r.notes.map(n=>`<div class="note warn" style="margin-bottom:8px">${ic('info',16)}<span>${esc(n)}</span></div>`).join('')+(r.long_lived?`<div class="note okk" style="margin-bottom:8px">${ic('check',16)}<span>Token made long-lasting.</span></div>`:'')+
+   r.pages.map(p=>`<div class="pc" style="cursor:default;margin-bottom:8px"><div class="pc-b"><b>${esc(p.name)}</b><span class="muted">Page ${esc(p.id)}</span><span>Instagram: ${p.ig_username?'<b>@'+esc(p.ig_username)+'</b> <span class="muted">'+esc(p.ig_id)+'</span>':'<span style="color:var(--bad)">not linked to this Page</span>'}</span></div>${p.ig_id?`<button class="btn" onclick="usePage('${p.id}')">Use this Page</button>`:''}</div>`).join('')}
+ catch(e){o.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(e.message)}</span></div>`}
  b.disabled=false;b.textContent='Find my Pages'}
-async function usePage(id){const r=await api('/api/meta_use',{page_id:id});$('#a_out').insertAdjacentHTML('afterbegin',`<div class="hint ${r.ok?'':'err'}">${r.ok?'✔ ':''}${esc(r.message)} ${Object.values(r.info||{}).map(esc).join(' · ')}</div>`);if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard()}}
+async function usePage(id){const r=await api('/api/meta_use',{page_id:id});$('#a_out').insertAdjacentHTML('afterbegin',`<div class="note ${r.ok?'okk':'err'}" style="margin-bottom:8px">${ic(r.ok?'check':'alert',16)}<span>${esc(r.message)} ${Object.values(r.info||{}).map(esc).join(' / ')}</span></div>`);
+ if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard();refreshConn().then(shell)}}
 
-$('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.textContent='Sending…';
- try{const r=await api('/api/push',{});$('#dlg').innerHTML=`<h3>${r.ok?'✔ Sent to GitHub':'✖ Could not send'}</h3><pre>${esc(r.output)}</pre><p><button class="btn sec" onclick="$('#dlg').close()">Close</button></p>`;$('#dlg').showModal()}catch(e){toast(e.message)}
- b.disabled=false;b.textContent='⬆ Send to GitHub';load()}
-load();setInterval(()=>{if(tab!=='new')load()},30000);
+/* ---------- send to GitHub ---------- */
+$('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Sending...</span>';
+ try{const r=await api('/api/push',{});const d=$('#dlg');
+  d.innerHTML=`<h3>${ic(r.ok?'check':'alert',22)}<span>${r.ok?'Sent to GitHub':'Could not send'}</span></h3><p class="muted" style="margin:0 0 10px">${r.ok?'Your posts are on GitHub and will publish at their scheduled time.':'Something went wrong. Details below.'}</p><pre>${esc(r.output)}</pre><div class="dact"><button class="btn" onclick="$('#dlg').close()">Close</button></div>`;d.showModal()}
+ catch(e){toast(e.message,'err')}
+ b.disabled=false;await load(true)};
+if(TITLES[location.hash.slice(1)])tab=location.hash.slice(1);if(location.hash==='#light')applyTheme('light');
+load(true);setInterval(()=>{if(tab!=='new'&&!document.body.classList.contains('dopen'))load()},30000);
 </script></body></html>

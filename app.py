@@ -16,7 +16,7 @@ IMG = {".jpg", ".jpeg", ".png"}
 VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
-            "post_to_instagram": True, "post_to_facebook": True, "repo": "",
+            "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -76,6 +76,10 @@ def state():
     out["now"] = now_local().isoformat(timespec="minutes")
     out["settings"] = settings()
     out["git"] = (BASE / ".git").exists()
+    out["dirty"] = False
+    if out["git"]:
+        c, o = git("status", "--porcelain")
+        out["dirty"] = any(re.match(r"^[ MADRCU?]{2} ", l) for l in o.splitlines())
     return out
 
 
@@ -238,7 +242,7 @@ def generate_caption(images_b64, hint=""):
         prompt = (f"You are the social media manager for this brand. {settings().get('brand_note', '')}\n"
                   f"{look}\nIdea/title from the user: {hint or '(none)'}\n\n"
                   "Write ONE Instagram/Facebook caption for this post: a strong first line (hook), 2-4 short lines, "
-                  "a clear call to action, light emoji use. Do not invent prices, offers, phone numbers or facts that "
+                  "a clear call to action, " + ("light emoji use" if settings().get("caption_emojis") else "and NO emojis at all") + ". Do not invent prices, offers, phone numbers or facts that "
                   "are not visible in the image or the idea. Then give 15 relevant hashtags (include the brand name hashtag, "
                   "mix broad and niche). Reply with ONLY a JSON object: "
                   '{"caption": "...", "hashtags": "#a #b ..."} and nothing else.')

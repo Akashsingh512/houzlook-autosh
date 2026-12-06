@@ -33,7 +33,7 @@ const GUIDE = () => [
    <li>Ask the repo owner to add your GitHub account: repo → <b>Settings → Collaborators → Add people</b> (Write access). Accept the e-mail invitation.</li>
    <li>Get the project onto this PC: <code>gh repo clone ${REPO()}</code> ${CP('gh repo clone ' + REPO())}</li>
    <li>Open the project folder and double-click <b>Open Dashboard.bat</b>. The dashboard opens at <code>http://127.0.0.1:8765</code>.</li>
-   <li>Go to <b>Settings</b>. Step 1 must say <b>“Connected to ${REPO()}”</b>. This step turns green here automatically when it is.</li>
+   <li>Go to <b>Settings</b>. The <b>GitHub</b> card must show <b>Connected</b> and <b>${REPO()}</b>. This step is detected automatically.</li>
   </ol>
   <p class="muted"><b>Why is the repo public?</b> Meta downloads your photos/videos from GitHub's public link. Media is deleted from the repo right after it is posted, but until then anyone with the link could see it — don't queue anything confidential far in advance.</p>
   <p class="muted"><b>Where do the secrets live?</b> Token and IDs are stored as encrypted GitHub “Actions secrets” (repo → Settings → Secrets and variables → Actions). Not on this PC, not in any file.</p>`},
@@ -82,17 +82,17 @@ const GUIDE = () => [
 
  {id:'save', auto:'secrets', title:'7 · Save the token and IDs in the dashboard', html:`
   <ol>
-   <li>Dashboard → <b>Settings</b> → <b>Step 2</b> → <b>Or enter manually</b>.</li>
-   <li>Paste the <b>token</b>, the <b>Instagram user ID</b> and the <b>Facebook Page ID</b> → click <b>Verify & save</b>.</li>
-   <li>You should see your Page name and <b>@instagram-handle</b> plus “Saved to GitHub secrets”, and three green “✔ saved” marks. This step turns green here automatically.</li>
+   <li>Dashboard → <b>Settings</b> → scroll to <b>Or enter credentials manually</b>.</li>
+   <li>Paste the <b>token</b>, the <b>Instagram user ID</b> and the <b>Facebook Page ID</b> → click <b>Verify and save</b>.</li>
+   <li>You should see your Page name and <b>@instagram-handle</b> plus “Saved to GitHub secrets”, and the Token, Instagram ID and Page ID badges all showing “saved”. This step turns green here automatically.</li>
   </ol>
   <p class="muted">The dashboard first asks Meta whether the values work; if Meta says no, nothing is saved and you see Meta's error message.<br>
-  Using a short-lived token from Graph API Explorer instead? Use “Find my Pages” with your <b>App secret</b> (developers.facebook.com → app → Settings → Basic) so it is converted to a long-lasting one.</p>`},
+  Using a short-lived token from Graph API Explorer instead? Use “Find my Pages” (Settings) with your <b>App secret</b> (developers.facebook.com → app → Settings → Basic) so it is converted to a long-lasting one.</p>`},
 
  {id:'test', title:'8 · Send a first test post', html:`
   <ol>
-   <li>Dashboard → <b>+ New post</b>. Drop one JPG image, give a title, set the time <b>10 minutes from now</b>, write a short caption, click <b>Schedule post</b>.</li>
-   <li>Click <b>⬆ Send to GitHub</b> (top-right). Wait for “Sent to GitHub”.</li>
+   <li>Dashboard → <b>New post</b> (top of the left sidebar). Drop one JPG image, give a title, set the time <b>10 minutes from now</b>, write a short caption, click <b>Schedule post</b>.</li>
+   <li>Click <b>Send to GitHub</b> (top-right). Wait for “Sent to GitHub”.</li>
    <li>Open ${L('https://github.com/' + REPO() + '/actions', 'the Actions tab')} — a run called <b>post</b> appears every few minutes. A green tick = OK.</li>
    <li>At the scheduled time (±5 min) the post appears on Instagram and the Page. The folder then moves to the <b>Posted</b> tab.</li>
    <li>If it lands in <b>Failed</b>, open it in the dashboard — the red box shows Meta's reason (see Troubleshooting below).</li>
@@ -100,9 +100,9 @@ const GUIDE = () => [
 
  {id:'daily', title:'9 · Daily use: how to schedule posts', html:`
   <ol>
-   <li><b>+ New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
-   <li>Click <b>⬆ Send to GitHub</b>. <b>Nothing posts until you do this.</b></li>
-   <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. <b>Edit</b> changes time/caption; <b>Delete</b> removes it (send to GitHub again after editing).</li>
+   <li><b>New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
+   <li>Click <b>Send to GitHub</b>. <b>Nothing posts until you do this.</b></li>
+   <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. Click any post to open it: you can change the time and caption, or delete it (send to GitHub again after editing). The Send to GitHub button shows a pulsing dot whenever there is something to send.</li>
   </ol>
   <table class="gt"><tr><th>You add</th><th>It posts as</th></tr>
    <tr><td>1 image</td><td>Photo (Instagram + Facebook)</td></tr>
@@ -110,9 +110,9 @@ const GUIDE = () => [
    <tr><td>1 video</td><td>Reel (Instagram) + video (Facebook)</td></tr></table>
   <p><b>Media rules that avoid failures</b></p>
   <ul>
-   <li><b>Photos:</b> use <b>JPG</b>. Instagram officially supports JPEG only; PNG may be rejected. Under 8 MB. Best size 1080×1350 (4:5) or 1080×1080.</li>
+   <li><b>Photos:</b> use <b>JPG</b>. Instagram officially supports JPEG only; PNG may be rejected. Under 8 MB. Best size 1080x1350 (4:5) or 1080x1080.</li>
    <li><b>Carousel:</b> 2–10 images, all the same shape (Instagram crops all to the first one).</li>
-   <li><b>Reels:</b> MP4 (H.264 video + AAC audio), vertical 9:16 (1080×1920), 3–90 sec is safest. <b>File must be under 100 MB</b> (GitHub's limit) — compress in CapCut/HandBrake if bigger.</li>
+   <li><b>Reels:</b> MP4 (H.264 video + AAC audio), vertical 9:16 (1080x1920), 3–90 sec is safest. <b>File must be under 100 MB</b> (GitHub's limit) — compress in CapCut/HandBrake if bigger.</li>
    <li><b>Caption:</b> max 2,200 characters, max 30 hashtags. Leave hashtags empty to use your saved defaults.</li>
    <li><b>Time:</b> always Indian time (IST). Instagram allows ~100 API posts per 24 h per account.</li>
    <li><b>Lateness:</b> if a post is more than your “max lateness” (default 120 min) overdue, it is skipped and moved to Failed rather than posting at a wrong time.</li>
@@ -134,9 +134,9 @@ const GUIDE = () => [
  {id:'trouble', title:'11 · Troubleshooting', html:`
   <table class="gt">
    <tr><th>Problem</th><th>What it means / fix</th></tr>
-   <tr><td>Step 1 shows an error or “Loading…”</td><td>Dashboard is an old copy. Close its black window and double-click <b>Open Dashboard.bat</b> again.</td></tr>
+   <tr><td>The GitHub card in Settings shows an error or “Loading…”</td><td>The dashboard is an old copy. Close its black window and double-click <b>Open Dashboard.bat</b> again.</td></tr>
    <tr><td>“GitHub CLI isn't signed in”</td><td>Run <code>gh auth login</code> in PowerShell, then refresh the page.</td></tr>
-   <tr><td>Verify & save: “Invalid OAuth access token”</td><td>Token copied wrongly (extra space/missing end) or revoked. Generate/copy again.</td></tr>
+   <tr><td>Verify and save: “Invalid OAuth access token”</td><td>Token copied wrongly (extra space/missing end) or revoked. Generate/copy again.</td></tr>
    <tr><td>“Missing permission” / error #200 / #10</td><td>Token lacks one of the 5 permissions, or the system user lacks Full control on the Page / Instagram. Re-check step 6 assets and permissions, generate a new token.</td></tr>
    <tr><td>Page list is empty (“Find my Pages”)</td><td>That Facebook profile is not an admin of the Page. Use the System User route (step 6) or add the profile under Page → Settings → Page access.</td></tr>
    <tr><td>Token says “expired” / error 190</td><td>It was a short-lived token. Make a System User token with expiry <b>Never</b>.</td></tr>
@@ -171,11 +171,11 @@ async function renderGuide() {
   const n = steps.filter(isDone).length;
   $('#main').innerHTML = `
    <div class="card"><b>Setup guide</b> — ${n} of ${steps.length} steps done
-    <div style="height:8px;background:#0f1117;border-radius:99px;margin-top:8px"><div style="height:8px;width:${Math.round(n / steps.length * 100)}%;background:var(--ok);border-radius:99px"></div></div>
+    <div class="prog"><div style="width:${Math.round(n / steps.length * 100)}%"></div></div>
     <p class="muted" style="margin-bottom:0">Follow the steps in order. Tick a step when finished (steps with a live check turn green by themselves). Click a step to open it.</p></div>` +
    steps.map((s, i) => `<details class="card gstep" ${!isDone(s) && steps.findIndex(x => !isDone(x)) === i ? 'open' : ''}>
      <summary><input type="checkbox" ${isDone(s) ? 'checked' : ''} ${s.auto && auto[s.auto] ? 'disabled' : ''} data-gid="${s.id}">
-      <b>${s.title}</b>${s.auto && auto[s.auto] ? ' <span class="badge b-posted">auto-detected ✔</span>' : ''}</summary>
+      <b>${s.title}</b>${s.auto && auto[s.auto] ? ' <span class="badge b-posted">detected automatically</span>' : ''}</summary>
      <div class="gbody">${s.html}</div></details>`).join('');
   document.querySelectorAll('[data-gid]').forEach(c => c.onclick = e => {
     e.stopPropagation(); const d = gDone(); d[c.dataset.gid] = c.checked; localStorage.setItem(gKey, JSON.stringify(d)); renderGuide();
@@ -183,5 +183,5 @@ async function renderGuide() {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.cp'); if (!b) return;
-  navigator.clipboard.writeText(b.dataset.t); const o = b.textContent; b.textContent = 'Copied ✔'; setTimeout(() => b.textContent = o, 1500);
+  navigator.clipboard.writeText(b.dataset.t); const o = b.textContent; b.textContent = 'Copied'; setTimeout(() => b.textContent = o, 1500);
 });
