@@ -28,11 +28,11 @@ So: schedule while the dashboard is open, wait for **Synced with GitHub**, and t
 - **New post** (sidebar): drop images or a video, choose platforms and a time, add a caption or press **Generate with AI**, then **Schedule post**.
   1 image is a photo, 2 to 10 images are a carousel, 1 video is a Reel.
 - **Inbox folder** (Schedule page, **Open folder**): drop files in and they are scheduled for you. Inside it are two folders, and a READ ME file explains them to anyone using the folder:
-  - **`1 - Single posts`**: drop photos or videos. Every file becomes its own post. 10 photos give 10 posts, one after another.
-  - **`2 - Carousels`**: make a new folder for each carousel and put 2 to 10 photos in it. Each folder is one swipeable post.
-  The AI writes the captions and hashtags, and each post takes the next free daily time (default 09:00, 13:00, 18:00, set in Settings).
-  Your own words or time (optional): put a text file with the same name next to a file (`photo.jpg` and `photo.txt`), or `caption.txt`, `hashtags.txt` and `time.txt` (for example `2026-12-10 18:30`) inside a carousel folder.
-  **Google Drive:** install Google Drive for desktop, then add your synced folder (for example `G:\My Drive\Postify Inbox`) under Settings, Inbox folder, Extra folders to watch. The same two folders and the READ ME are created there, so anyone with access to that Drive folder can just drop files in. This works while the dashboard is running on your PC.
+    - **`1 - Single posts`**: drop photos or videos. Every file becomes its own post. 10 photos give 10 posts, one after another.
+    - **`2 - Carousels`**: make a new folder for each carousel and put 2 to 10 photos in it. Each folder is one swipeable post.
+    - The AI writes the captions and hashtags, and each post takes the next free daily time (default 09:00, 13:00, 18:00, set in Settings).
+    - Your own words or time (optional): put a text file with the same name next to a file (`photo.jpg` and `photo.txt`), or `caption.txt`, `hashtags.txt` and `time.txt` (for example `2026-12-10 18:30`) inside a carousel folder.
+    - **Google Drive:** install Google Drive for desktop, then add your synced folder (for example `G:\My Drive\Postify Inbox`) under Settings, Inbox folder, Extra folders to watch. The same two folders and the READ ME are created there, so anyone with access to that Drive folder can just drop files in. This works while the dashboard is running on your PC.
 - **Schedule / Calendar**: click any post to edit its time or caption, or delete it.
 - **Posted / Failed**: published posts, and posts that failed with the reason and a **Retry** button (retry repeats only the platforms that failed).
 
