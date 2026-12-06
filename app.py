@@ -205,6 +205,71 @@ def root_of(p: Path):
     return INBOX
 
 
+SINGLE_DIR = "1 - Single posts"
+CAROUSEL_DIR = "2 - Carousels"
+STRUCT = {SINGLE_DIR.lower(), CAROUSEL_DIR.lower()}
+HOWTO = """HOW TO USE THIS FOLDER
+======================
+
+Drop your photos and videos into one of the folders below.
+Keep the Postify dashboard open: it writes the caption and hashtags
+and schedules everything by itself.
+
+
+1 - Single posts
+    Drop photos or videos here. EVERY FILE BECOMES ITS OWN POST.
+    Dropped 10 photos? You get 10 posts, one after another.
+
+2 - Carousels
+    Make a NEW FOLDER for each carousel and put 2 to 10 photos in it.
+    Each folder becomes ONE swipeable post.
+    Photos appear in file-name order (1.jpg, 2.jpg, 3.jpg ...).
+
+
+WANT YOUR OWN CAPTION OR TIME? (optional)
+    Single post:  put a text file with the same name next to the file
+                  (photo.jpg and photo.txt).
+    Carousel:     put caption.txt inside the carousel's folder.
+    Also optional inside a carousel folder:
+                  hashtags.txt
+                  time.txt   (write a date and time like  2026-12-10 18:30 )
+    Without these, the AI writes the caption and the next free time
+    slot is used.
+
+GOOD TO KNOW
+    * Videos: up to 95 MB. Vertical (9:16) works best for Reels.
+    * Photos: JPG works best.
+    * Finished files move to the "Processed" folder, so nothing is
+      scheduled twice.
+    * If something needs attention, the Schedule page of the dashboard
+      tells you why.
+"""
+
+
+def ensure_structure(root: Path):
+    try:
+        for n in (SINGLE_DIR, CAROUSEL_DIR):
+            (root / n).mkdir(exist_ok=True)
+        f = root / "READ ME - How this folder works.txt"
+        if not f.exists():
+            f.write_text(HOWTO, encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _skip(p: Path):
+    n = p.name.lower()
+    return n.startswith((".", "_", "~$")) or n == "processed" or n.endswith((".tmp", ".crdownload", ".part"))
+
+
+def _media_under(d: Path):
+    out = []
+    for f in d.rglob("*"):
+        if f.is_file() and f.suffix.lower() in MEDIA and not any(_skip(x) for x in f.relative_to(d).parents if x.name) and not _skip(f):
+            out.append(f)
+    return sorted(out)
+
+
 def _is_batch(d: Path):
     return d.name.lower().startswith("batch") or (d / "batch.txt").exists()
 
@@ -214,20 +279,27 @@ def inbox_candidates():
     for root in inbox_roots():
         if not root.exists():
             continue
+        ensure_structure(root)
         for p in sorted(root.iterdir(), key=lambda x: x.stat().st_mtime):
-            n = p.name.lower()
-            if n.startswith((".", "_", "~$")) or n == "processed" or n.endswith((".tmp", ".crdownload", ".part")):
+            if _skip(p):
                 continue
-            if p.is_file() and p.suffix.lower() in MEDIA:
+            n = p.name.lower()
+            if p.is_dir() and n == SINGLE_DIR.lower():          # every file inside is its own post
+                out.extend(_media_under(p))
+            elif p.is_dir() and n == CAROUSEL_DIR.lower():       # every folder inside is one carousel
+                for c in sorted(p.iterdir(), key=lambda x: x.stat().st_mtime):
+                    if _skip(c):
+                        continue
+                    if c.is_file() and c.suffix.lower() in MEDIA:
+                        out.append(c)
+                    elif c.is_dir() and any(f.is_file() and f.suffix.lower() in MEDIA for f in c.iterdir()):
+                        out.append(c)
+            elif p.is_file() and p.suffix.lower() in MEDIA:      # older layout: loose file in the root
                 out.append(p)
             elif p.is_dir():
                 media = sorted(f for f in p.iterdir() if f.is_file() and f.suffix.lower() in MEDIA)
-                if not media:
-                    continue
-                if _is_batch(p):
-                    out.extend(media)       # batch folder: every file becomes its own post
-                else:
-                    out.append(p)           # normal folder: one carousel (or one Reel)
+                if media:
+                    out.extend(media) if _is_batch(p) else out.append(p)
     return out
 
 
@@ -374,7 +446,7 @@ def inbox_tick():
         files = [f for f in (p.iterdir() if p.is_dir() else [p]) if f.is_file() and f.suffix.lower() in MEDIA]
         info = "video" if any(f.suffix.lower() in VID for f in files) else \
             (f"{len(files)} images (carousel)" if len(files) > 1 else "1 image")
-        label = p.name if p.parent in inbox_roots() else f"{p.parent.name}/{p.name}"
+        label = p.name if (p.parent in inbox_roots() or p.parent.name.lower() in STRUCT) else f"{p.parent.name}/{p.name}"
         e = {"name": label, "info": info, "status": "waiting", "msg": "Waiting for the copy to finish"}
         if now - _seen[key][1] >= 4:
             err = _errs.get(key)
@@ -396,7 +468,7 @@ def inbox_tick():
             name, when = process_item(p)
             items.remove(e)
             par = p.parent      # a batch folder that has been fully processed is removed
-            if par not in inbox_roots() and par.exists() and not any(f.suffix.lower() in MEDIA for f in par.rglob("*") if f.is_file()):
+            if par not in inbox_roots() and par.name.lower() not in STRUCT and par.exists() and not any(f.suffix.lower() in MEDIA for f in par.rglob("*") if f.is_file()):
                 shutil.rmtree(par, ignore_errors=True)
             INBOX_STATUS["recent"] = ([{"name": name, "when": when.isoformat(timespec="minutes"),
                                         "at": now_local().isoformat(timespec="minutes")}] + INBOX_STATUS["recent"])[:5]

@@ -361,7 +361,9 @@ function schedule(){const q=S.queue,next=q.find(x=>x.status==='due')||q.find(x=>
 window.setFilt=k=>{filt=k;schedule()};
 const IST={waiting:'Waiting',ready:'Ready',processing:'Working',error:'Needs attention'};
 function inboxCard(){const ib=S.inbox;if(!ib||!ib.enabled)return '';const items=ib.items||[],rec=ib.recent||[];
- return `<section class="card inbox"><div class="ibh"><div><h3>Inbox folder</h3><p class="sub" style="margin:0;max-width:640px">Drop images or videos into this folder and they are scheduled for you, with a caption and hashtags. Single files become separate posts. A folder of images becomes one carousel. A folder named <b>batch...</b> becomes one post per file.</p></div>
+ return `<section class="card inbox"><div class="ibh"><div><h3>Inbox folder</h3><p class="sub" style="margin:0;max-width:680px">Drop your files into one of the two folders inside it. The caption, hashtags and time are handled for you.</p>
+  <div class="ilist" style="margin:10px 0 0"><div class="irow"><b>1 - Single posts</b><span class="imsg">Photos or videos. Every file becomes its own post.</span></div>
+  <div class="irow"><b>2 - Carousels</b><span class="imsg">Make a new folder for each carousel and put 2 to 10 photos in it.</span></div></div></div>
   <button class="btn sec" onclick="openInbox()">${ic('folder',16)}<span>Open folder</span></button></div>${(ib.paths||[ib.path]).map(x=>`<div class="path">${esc(x)}</div>`).join('')}
   ${items.length?`<div class="ilist">${items.map(i=>`<div class="irow ${i.status}"><span class="ist ${i.status}">${IST[i.status]||i.status}</span><b>${esc(i.name)}</b><span class="muted">${esc(i.info)}</span><span class="imsg">${esc(i.msg||'')}</span></div>`).join('')}</div>`:'<div class="muted" style="margin-top:10px">Nothing waiting. Drop a file in the folder to try it.</div>'}
   ${rec.length?`<div class="recent">Recently scheduled: ${rec.map(r=>`<b style="color:var(--tx)">${esc(r.name.replace(/^\d{4}-\d{2}-\d{2}_\d{4}_/,''))}</b> for ${fmtT(r.when)}`).join(' / ')}</div>`:''}
@@ -557,7 +559,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <div class="path">${esc((S.inbox&&S.inbox.path)||'')}</div><p style="margin:10px 0 0"><button class="btn sec" type="button" onclick="openInbox()">${ic('folder',16)}<span>Open Inbox folder</span></button></p>
   <label for="s_ip" style="margin-top:16px">Extra folders to watch, one path per line. For Google Drive, install Google Drive for desktop, then paste your synced folder here, for example <span class="mono">G:\\My Drive\\Postify Inbox</span></label>
   <textarea id="s_ip" style="min-height:70px" placeholder="G:\\My Drive\\Postify Inbox">${esc((s.inbox_paths||[]).join('\n'))}</textarea>
-  <div class="muted" style="font-size:12.5px;margin-top:6px">Rule: a loose file is one post. A folder of images is one carousel. A folder whose name starts with <b>batch</b> turns every file inside into its own post, one after another.</div>
+  <div class="muted" style="font-size:12.5px;margin-top:6px">Each watched folder gets the same two folders: <b>1 - Single posts</b> (every file is its own post) and <b>2 - Carousels</b> (every folder is one carousel), plus a READ ME file that explains it to anyone using the folder.</div>
   <label class="sw" style="margin-top:16px"><input type="checkbox" id="s_au" ${S.autostart?'checked':''}><span></span>Start this dashboard when Windows starts (needed for the Inbox to work after a restart)</label></section>
  <section class="card"><h3>Captions</h3><p class="sub">Used by Generate with AI and as the fallback hashtags.</p>
   <label for="s_bn">Brand note: tone, language, what you sell</label><textarea id="s_bn" style="min-height:76px">${esc(s.brand_note)}</textarea>

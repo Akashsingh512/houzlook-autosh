@@ -108,13 +108,14 @@ const GUIDE = () => [
    <tr><td>1 image</td><td>Photo (Instagram + Facebook)</td></tr>
    <tr><td>2–10 images</td><td>Carousel (order = file order you added)</td></tr>
    <tr><td>1 video</td><td>Reel (Instagram) + video (Facebook)</td></tr></table>
-  <p><b>Skip the form: use the Inbox folder.</b> On the Schedule page, click <b>Open folder</b> (or find the <code>Inbox</code> folder inside the project) and drop your files in:</p>
+  <p><b>Skip the form: use the Inbox folder.</b> On the Schedule page click <b>Open folder</b>. Inside are two folders:</p>
   <ul>
-   <li><b>A single image or video</b> becomes its own post (a photo or a Reel).</li>
-   <li><b>A folder of images</b> becomes one carousel. The folder name is the title.</li>
-   <li>The dashboard writes the caption and hashtags with AI and gives the post the next free daily time (set in Settings, for example 09:00, 13:00, 18:00).</li>
-   <li>Want your own words or time? Put a <code>caption.txt</code> (and optionally <code>hashtags.txt</code> and <code>time.txt</code> like <code>2026-12-10 18:30</code>) inside the folder. For a single loose file, a text file with the same name (<code>photo.txt</code> next to <code>photo.jpg</code>) is used as the caption.</li>
-   <li>After it is scheduled, your original files are moved to <code>Inbox/Processed</code>, so nothing is lost or scheduled twice.</li>
+   <li><b>1 - Single posts</b>: drop photos or videos. <b>Every file becomes its own post</b>, so 10 photos give 10 posts.</li>
+   <li><b>2 - Carousels</b>: make a <b>new folder for each carousel</b> and put 2 to 10 photos in it. Each folder becomes one swipeable post.</li>
+   <li>The dashboard writes the caption and hashtags with AI and gives each post the next free daily time (set in Settings, for example 09:00, 13:00, 18:00).</li>
+   <li>Your own caption or time (optional): a text file with the same name next to a file (<code>photo.jpg</code> and <code>photo.txt</code>), or <code>caption.txt</code>, <code>hashtags.txt</code> and <code>time.txt</code> (like <code>2026-12-10 18:30</code>) inside a carousel folder.</li>
+   <li>Finished files move to <code>Inbox/Processed</code>, so nothing is lost or scheduled twice.</li>
+   <li><b>Google Drive:</b> install Google Drive for desktop and add your synced folder under Settings, Inbox folder, Extra folders to watch. The same two folders appear there.</li>
    <li>This only works while the dashboard is running. Turn on <b>Start this dashboard when Windows starts</b> in Settings.</li>
   </ul>
   <p><b>Media rules that avoid failures</b></p>
