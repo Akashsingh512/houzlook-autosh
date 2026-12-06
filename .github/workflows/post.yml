@@ -1,6 +1,10 @@
 name: post
 on:
   workflow_dispatch:
+    inputs:
+      cmd:
+        description: "once = post due items, verify = only check the saved credentials"
+        default: "once"
   schedule:
     - cron: "*/5 * * * *"   # GitHub cron can be late/skipped; add cron-job.org -> workflow_dispatch as backup
 permissions:
@@ -16,12 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install requests tzdata
-      - name: Post due items
+      - name: Run poster
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
           FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
-        run: python poster.py once
+        run: python poster.py ${{ github.event.inputs.cmd || 'once' }}
       - name: Commit state back
         run: |
           git config user.name "autoposter"

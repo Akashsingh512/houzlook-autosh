@@ -2,8 +2,8 @@
 Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8765)
 Creates/edits/deletes folders in ./queue, shows posted/failed, pushes to GitHub.
 """
-import base64, json, os, re, shutil, subprocess, threading, uuid, webbrowser, urllib.request, urllib.parse, urllib.error
-from datetime import datetime
+import base64, io, json, os, re, shutil, subprocess, sys, threading, time, uuid, webbrowser, urllib.request, urllib.parse, urllib.error
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -17,6 +17,7 @@ VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
             "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
+            "auto_send": True, "inbox_enabled": True, "auto_slots": ["09:00", "13:00", "18:00"],
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -80,6 +81,10 @@ def state():
     if out["git"]:
         c, o = git("status", "--porcelain")
         out["dirty"] = any(re.match(r"^[ MADRCU?]{2} ", l) for l in o.splitlines())
+    out["sync"] = dict(SYNC)
+    out["inbox"] = {"path": str(INBOX), "enabled": settings().get("inbox_enabled", True),
+                    "items": INBOX_STATUS["items"], "recent": INBOX_STATUS["recent"]}
+    out["autostart"] = autostart_get()
     return out
 
 
@@ -98,6 +103,297 @@ def push():
         if c and a[0] != "commit":
             return False, "\n".join(log)
     return True, "\n".join(log)
+
+
+# ---------------------------------------------------------------- auto send to GitHub
+PLOCK = threading.Lock()      # guards the debounce timer
+PUSHLOCK = threading.Lock()   # one git operation at a time
+QLOCK = threading.RLock()     # one queue change at a time
+SYNC = {"state": "idle", "msg": "", "last": None}   # idle | pending | syncing | error
+_timer = None
+
+
+def run_push():
+    with PUSHLOCK:
+        SYNC.update(state="syncing", msg="")
+        try:
+            ok, out = push()
+        except Exception as e:
+            ok, out = False, str(e)
+        SYNC.update(state="idle" if ok else "error", msg="" if ok else out[-600:],
+                    last=datetime.now().isoformat(timespec="seconds"))
+        return ok, out
+
+
+def schedule_push(delay=3):
+    """After any change, send to GitHub automatically a few seconds later (changes are batched)."""
+    global _timer
+    if not settings().get("auto_send", True) or not (BASE / ".git").exists():
+        return
+    with PLOCK:
+        if _timer:
+            _timer.cancel()
+        SYNC.update(state="pending", msg="")
+        _timer = threading.Timer(delay, run_push)
+        _timer.daemon = True
+        _timer.start()
+
+
+# ---------------------------------------------------------------- Inbox folder watcher
+INBOX = BASE / "Inbox"
+PROCESSED = INBOX / "Processed"
+MEDIA = IMG | VID
+INBOX_STATUS = {"items": [], "recent": []}
+_seen, _errs = {}, {}
+
+
+def _sig(p: Path):
+    if p.is_file():
+        s = p.stat()
+        return (s.st_size, int(s.st_mtime))
+    out = []
+    for f in sorted(p.rglob("*")):
+        if f.is_file():
+            s = f.stat()
+            out.append((f.name, s.st_size, int(s.st_mtime)))
+    return tuple(out)
+
+
+def inbox_candidates():
+    out = []
+    if not INBOX.exists():
+        return out
+    for p in sorted(INBOX.iterdir(), key=lambda x: x.stat().st_mtime):
+        n = p.name.lower()
+        if n.startswith((".", "_")) or n == "processed" or n.endswith((".tmp", ".crdownload", ".part")):
+            continue
+        if p.is_file() and p.suffix.lower() in MEDIA:
+            out.append(p)
+        elif p.is_dir() and any(f.is_file() and f.suffix.lower() in MEDIA for f in p.iterdir()):
+            out.append(p)
+    return out
+
+
+def parse_when(txt):
+    t = txt.strip().replace("T", " ")
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H%M"):
+        try:
+            return datetime.strptime(t, fmt)
+        except ValueError:
+            pass
+    return None
+
+
+def next_slot(taken):
+    slots = sorted({s for s in (settings().get("auto_slots") or []) if re.fullmatch(r"\d{1,2}:\d{2}", str(s))}) \
+        or ["09:00", "13:00", "18:00"]
+    earliest = now_local() + timedelta(minutes=10)
+    day = earliest.date()
+    for _ in range(400):
+        for s in slots:
+            h, m = map(int, s.split(":"))
+            dt = datetime(day.year, day.month, day.day, h, m)
+            if dt > earliest and dt.isoformat(timespec="minutes") not in taken:
+                return dt
+        day += timedelta(days=1)
+    raise ValueError("No free time slot found in the next 400 days")
+
+
+def _img_b64(path: Path, maxpx=1024):
+    try:
+        from PIL import Image
+        im = Image.open(path).convert("RGB")
+        im.thumbnail((maxpx, maxpx))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=82)
+        data = b.getvalue()
+    except Exception:
+        if path.stat().st_size > 3 * 1048576:
+            return None
+        data = path.read_bytes()
+    return "data:image/jpeg;base64," + base64.b64encode(data).decode()
+
+
+def _video_frame_b64(path: Path):
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return None
+    (BASE / ".tmp").mkdir(exist_ok=True)
+    out = BASE / ".tmp" / f"f_{uuid.uuid4().hex[:8]}.jpg"
+    try:
+        subprocess.run([ff, "-y", "-ss", "1", "-i", str(path), "-frames:v", "1", "-vf", "scale=1024:-1", str(out)],
+                       capture_output=True, timeout=60)
+        return "data:image/jpeg;base64," + base64.b64encode(out.read_bytes()).decode() if out.exists() else None
+    except Exception:
+        return None
+    finally:
+        out.unlink(missing_ok=True)
+
+
+def process_item(p: Path):
+    """Turn one Inbox item (a file, or a folder) into a scheduled post."""
+    isdir = p.is_dir()
+    files = sorted(f for f in (p.iterdir() if isdir else [p]) if f.is_file() and f.suffix.lower() in MEDIA)
+    title = p.name if isdir else p.stem
+    vids = [f for f in files if f.suffix.lower() in VID]
+    imgs = [f for f in files if f.suffix.lower() in IMG]
+    if vids and imgs:
+        raise ValueError("A folder can hold images or one video, not both.")
+    if len(vids) > 1:
+        raise ValueError("Only one video per post. Put each video in its own folder, or drop it by itself.")
+    if len(imgs) > 10:
+        raise ValueError("A carousel can have at most 10 images.")
+    for v in vids:
+        if v.stat().st_size > 95 * 1048576:
+            raise ValueError("The video is over 95 MB. GitHub rejects files over 100 MB, so compress it first.")
+    rd = lambda f: f.read_text(encoding="utf-8").strip() if f.exists() else ""
+    side = p.with_suffix(".txt")
+    cap, tags, tfile = (rd(p / "caption.txt"), rd(p / "hashtags.txt"), rd(p / "time.txt")) if isdir \
+        else (rd(side), "", "")
+    if not cap:  # let the AI write it
+        frames = []
+        for f in (imgs or vids)[:3]:
+            b = _img_b64(f) if f.suffix.lower() in IMG else _video_frame_b64(f)
+            if b:
+                frames.append(b)
+        g = generate_caption(frames, re.sub(r"[_-]+", " ", title))
+        cap, tags = g["caption"], g["hashtags"]
+    with QLOCK:
+        q = BUCKETS["queue"]
+        taken = set()
+        for f in q.iterdir():
+            m = NAME_RE.match(f.name)
+            if m and f.is_dir():
+                taken.add(datetime(*map(int, m.groups()[:5])).isoformat(timespec="minutes"))
+        when = parse_when(tfile) if tfile else None
+        when = when or next_slot(taken)
+        base_name = f"{when:%Y-%m-%d_%H%M}_{slug(title)}"
+        name, n = base_name, 2
+        while (q / name).exists() or (q / ("_uploading_" + name)).exists():
+            name, n = f"{base_name}-{n}", n + 1
+        stage = q / ("_uploading_" + name)
+        stage.mkdir(parents=True)
+        try:
+            for i, f in enumerate(files, 1):
+                ext = f.suffix.lower()
+                dest = stage / f"{i:02d}{ext}"
+                if ext == ".png":
+                    try:
+                        from PIL import Image
+                        dest = stage / f"{i:02d}.jpg"
+                        Image.open(f).convert("RGB").save(dest, "JPEG", quality=92)
+                        continue
+                    except Exception:
+                        dest = stage / f"{i:02d}.png"
+                shutil.copy2(f, dest)
+            (stage / "caption.txt").write_text(cap, encoding="utf-8")
+            if tags:
+                (stage / "hashtags.txt").write_text(tags, encoding="utf-8")
+            stage.rename(q / name)
+        except Exception:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+    day = PROCESSED / f"{now_local():%Y-%m-%d}"
+    day.mkdir(parents=True, exist_ok=True)
+    for src in [p] + ([side] if (not isdir and side.exists()) else []):
+        tgt = day / src.name
+        if tgt.exists():
+            tgt = day / f"{src.stem}_{int(time.time())}{src.suffix}"
+        shutil.move(str(src), str(tgt))
+    schedule_push()
+    return name, when
+
+
+def inbox_tick():
+    INBOX.mkdir(exist_ok=True)
+    now, items, live, ready = time.time(), [], set(), None
+    for p in inbox_candidates():
+        key = str(p)
+        live.add(key)
+        sg = _sig(p)
+        if key not in _seen or _seen[key][0] != sg:
+            _seen[key] = (sg, now)
+        files = [f for f in (p.iterdir() if p.is_dir() else [p]) if f.is_file() and f.suffix.lower() in MEDIA]
+        info = "video" if any(f.suffix.lower() in VID for f in files) else \
+            (f"{len(files)} images (carousel)" if len(files) > 1 else "1 image")
+        e = {"name": p.name, "info": info, "status": "waiting", "msg": "Waiting for the copy to finish"}
+        if now - _seen[key][1] >= 4:
+            err = _errs.get(key)
+            if err and now < err[1]:
+                e.update(status="error", msg=err[0])
+            else:
+                e.update(status="ready", msg="")
+                ready = ready or (p, e)
+        items.append(e)
+    for k in list(_seen):
+        if k not in live:
+            _seen.pop(k, None)
+            _errs.pop(k, None)
+    INBOX_STATUS["items"] = items
+    if ready:
+        p, e = ready
+        e.update(status="processing", msg="Writing the caption and finding a time slot")
+        try:
+            name, when = process_item(p)
+            items.remove(e)
+            INBOX_STATUS["recent"] = ([{"name": name, "when": when.isoformat(timespec="minutes"),
+                                        "at": now_local().isoformat(timespec="minutes")}] + INBOX_STATUS["recent"])[:5]
+        except Exception as ex:
+            _errs[str(p)] = (str(ex), now + 300)
+            e.update(status="error", msg=str(ex))
+
+
+def inbox_loop():
+    while True:
+        try:
+            if settings().get("inbox_enabled", True):
+                inbox_tick()
+            else:
+                INBOX_STATUS["items"] = []
+        except Exception:
+            pass
+        time.sleep(5)
+
+
+# ---------------------------------------------------------------- start with Windows
+STARTUP = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup/AutoPoster.bat"
+
+
+def autostart_get():
+    return STARTUP.exists()
+
+
+def autostart_set(on):
+    if on:
+        pyw = Path(sys.executable).with_name("pythonw.exe")
+        exe = pyw if pyw.exists() else Path(sys.executable)
+        STARTUP.write_text(f'@echo off\r\ncd /d "{BASE}"\r\nstart "" /min "{exe}" "{BASE / "app.py"}" --background\r\n')
+    else:
+        STARTUP.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- connection health (status.json from the cloud)
+def read_status():
+    f = BASE / "status.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    except Exception:
+        return None
+
+
+def connection(refresh=False):
+    if refresh and (BASE / ".git").exists():
+        with PUSHLOCK:
+            git("pull", "--rebase", "--autostash", "-q")
+    return {"status": read_status()}
+
+
+def run_verify():
+    repo = settings().get("repo", "")
+    if not repo:
+        return False, "Connect GitHub first."
+    c, o = gh("workflow", "run", "post.yml", "-R", repo, "-f", "cmd=verify")
+    return c == 0, o
 
 
 def gh(*args, inp=None):
@@ -132,7 +428,7 @@ def connect_repo(repo):
         c, o = git(*a); log.append(f"$ git {' '.join(a)}\n{o}"); return c
     if not (BASE / ".git").exists():
         run("init", "-b", "main")
-    (BASE / ".gitignore").write_text("log.txt\n__pycache__/\nmemory.md\n", encoding="utf-8")
+    (BASE / ".gitignore").write_text("log.txt\n__pycache__/\nmemory.md\n.tmp/\nInbox/\nqueue/_uploading_*/\n", encoding="utf-8")
     run("add", "-A"); run("commit", "-m", "initial")
     c, o = git("remote", "get-url", "origin")
     if c != 0:
@@ -289,6 +585,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, state())
             if u.path == "/api/github":
                 return self.send(200, github_status())
+            if u.path == "/api/connection":
+                return self.send(200, connection(q.get("refresh") == "1"))
             if u.path == "/file":
                 p = BUCKETS[q["bucket"]] / safe_name(q["name"]) / safe_name(q["file"])
                 ct = "video/mp4" if p.suffix.lower() in VID else "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else "image/png"
@@ -305,8 +603,8 @@ class H(BaseHTTPRequestHandler):
                 d = self.json_in()
                 when = datetime.fromisoformat(d["when"])
                 name = f"{when:%Y-%m-%d_%H%M}_{slug(d.get('title', ''))}"
-                f = BUCKETS["queue"] / name
-                if f.exists():
+                f = BUCKETS["queue"] / ("_uploading_" + name)   # hidden until all files are uploaded
+                if f.exists() or (BUCKETS["queue"] / name).exists():
                     raise ValueError("A post with the same time and title already exists")
                 f.mkdir(parents=True)
                 (f / "caption.txt").write_text(d.get("caption", ""), encoding="utf-8")
@@ -314,12 +612,23 @@ class H(BaseHTTPRequestHandler):
                     (f / "hashtags.txt").write_text(d["hashtags"].strip(), encoding="utf-8")
                 return self.send(200, {"name": name})
             if u.path == "/api/upload":  # raw body = one file
-                f = BUCKETS["queue"] / safe_name(q["name"])
+                f = BUCKETS["queue"] / ("_uploading_" + safe_name(q["name"]))
                 fn = safe_name(Path(q["file"]).name.replace(" ", "_"))
                 if Path(fn).suffix.lower() not in IMG | VID:
                     raise ValueError("Only jpg, png, mp4, mov allowed")
                 (f / fn).write_bytes(self.rfile.read(int(self.headers["Content-Length"])))
                 return self.send(200, {"ok": True})
+            if u.path == "/api/finish":  # all files uploaded: make the post visible, then send to GitHub
+                name = safe_name(self.json_in()["name"])
+                stage, final = BUCKETS["queue"] / ("_uploading_" + name), BUCKETS["queue"] / name
+                with QLOCK:
+                    if not stage.exists():
+                        raise ValueError("Upload session not found")
+                    if not any(x.suffix.lower() in MEDIA for x in stage.iterdir()):
+                        raise ValueError("No media was uploaded")
+                    stage.rename(final)
+                schedule_push()
+                return self.send(200, {"name": name})
             if u.path == "/api/update":  # edit caption / hashtags / time
                 d = self.json_in()
                 f = BUCKETS["queue"] / safe_name(d["name"])
@@ -334,10 +643,12 @@ class H(BaseHTTPRequestHandler):
                 new = f.with_name(f"{when:%Y-%m-%d_%H%M}_{m.group(6) if m else 'post'}")
                 if new != f:
                     f.rename(new)
+                schedule_push()
                 return self.send(200, {"name": new.name})
             if u.path == "/api/delete":
                 d = self.json_in()
                 shutil.rmtree(BUCKETS[d["bucket"]] / safe_name(d["name"]))
+                schedule_push()
                 return self.send(200, {"ok": True})
             if u.path == "/api/retry":  # move a failed post back to the queue at a new time
                 d = self.json_in()
@@ -346,10 +657,24 @@ class H(BaseHTTPRequestHandler):
                 m = NAME_RE.match(src.name)
                 (src / "error.txt").unlink(missing_ok=True)
                 shutil.move(str(src), BUCKETS["queue"] / f"{when:%Y-%m-%d_%H%M}_{m.group(6) if m else 'post'}")
+                schedule_push()
                 return self.send(200, {"ok": True})
             if u.path == "/api/settings":
-                save_settings(self.json_in())
+                d = self.json_in()
+                if "auto_slots" in d:
+                    d["auto_slots"] = [s.strip() for s in (d["auto_slots"] if isinstance(d["auto_slots"], list)
+                                                           else str(d["auto_slots"]).split(",")) if s.strip()]
+                if "autostart" in d:
+                    autostart_set(bool(d.pop("autostart")))
+                save_settings(d)
                 return self.send(200, {"ok": True})
+            if u.path == "/api/open_inbox":
+                INBOX.mkdir(exist_ok=True)
+                os.startfile(str(INBOX))
+                return self.send(200, {"ok": True})
+            if u.path == "/api/verify":
+                ok, out = run_verify()
+                return self.send(200, {"ok": ok, "output": out})
             if u.path == "/api/connect":
                 ok, out = connect_repo(self.json_in().get("repo", "").strip())
                 return self.send(200, {"ok": ok, "output": out})
@@ -377,7 +702,7 @@ class H(BaseHTTPRequestHandler):
                 ok, msg, info = save_secrets(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
             if u.path == "/api/push":
-                ok, out = push()
+                ok, out = run_push()
                 return self.send(200, {"ok": ok, "output": out})
             self.send(404, {"error": "not found"})
         except Exception as e:
@@ -387,7 +712,15 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     for p in BUCKETS.values():
         p.mkdir(exist_ok=True)
-    srv = ThreadingHTTPServer(("127.0.0.1", 8765), H)
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", 8765), H)
+    except OSError:
+        print("The dashboard is already running at http://127.0.0.1:8765")
+        if "--background" not in sys.argv:
+            webbrowser.open("http://127.0.0.1:8765")
+        sys.exit(0)
     print("Dashboard running at http://127.0.0.1:8765   (Ctrl+C to stop)")
-    threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
+    threading.Thread(target=inbox_loop, daemon=True).start()
+    if "--background" not in sys.argv:
+        threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
     srv.serve_forever()

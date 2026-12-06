@@ -2,3 +2,5 @@ log.txt
 __pycache__/
 memory.md
 .tmp/
+Inbox/
+queue/_uploading_*/

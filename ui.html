@@ -188,6 +188,17 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:12px;border-right:0;border-bottom:1px solid var(--line)}
  nav{flex-direction:row;flex-wrap:wrap}.side-foot{display:none}.top,main{padding-left:16px;padding-right:16px}.hero{grid-template-columns:1fr}.hero-img{width:100%;height:220px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.sync{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);font-size:13px;background:var(--surface);color:var(--mut)}
+.sync.ok{color:var(--ok)}.sync.warn{color:var(--warn)}.sync.bad{color:var(--bad);border-color:rgba(242,99,111,.4)}.sync.busy{color:var(--acc)}.sync.busy svg{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.inbox .ibh{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}.inbox h3{margin:0 0 4px}
+.path{margin:12px 0 4px;padding:8px 12px;border-radius:10px;background:var(--bg);border:1px dashed var(--line2);color:var(--mut);font-family:Consolas,monospace;font-size:12.5px;word-break:break-all}
+.ilist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.irow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--raised);flex-wrap:wrap}
+.irow .imsg{flex:1;color:var(--mut);font-size:12.5px;min-width:160px}.irow.error .imsg{color:var(--bad)}
+.ist{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px}.ist.waiting{background:rgba(242,180,65,.15);color:var(--warn)}.ist.ready,.ist.processing{background:rgba(109,139,255,.15);color:var(--acc)}.ist.error{background:rgba(242,99,111,.14);color:var(--bad)}
+.recent{margin-top:12px;color:var(--mut);font-size:13px}
+.kvrow{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline}.kvrow:last-of-type{border-bottom:0}.kvrow span:first-child{width:120px;color:var(--mut);flex:none}.kvrow b{font-weight:600}.mono{font-family:Consolas,monospace;color:var(--mut);font-size:12.5px}
 </style></head><body>
 <div class="app">
  <aside class="side">
@@ -202,7 +213,7 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
  <div class="content">
   <header class="top">
    <div><h1 id="ptitle"></h1><p id="psub"></p></div>
-   <div class="top-r"><div class="clock" id="clock"></div><button class="btn" id="pushBtn"></button></div>
+   <div class="top-r"><span id="sync"></span><div class="clock" id="clock"></div><button class="btn" id="pushBtn"></button></div>
   </header>
   <main id="main"></main>
  </div>
@@ -239,7 +250,8 @@ const IC={
  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
  refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
  logo:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 16l2 2 4-4"/>',
- edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'};
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+ folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'};
 const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 const KI={reel:'film',carousel:'layers',image:'image',empty:'image'};
 const KL={reel:'Reel',carousel:'Carousel',image:'Photo',empty:'No media'};
@@ -282,14 +294,29 @@ function shell(){
  $('#newBtn').style.outline=tab==='new'?'2px solid var(--acc)':'';
  const [t,s]=TITLES[tab];$('#ptitle').textContent=t;$('#psub').textContent=s;
  $('#clock').innerHTML=ic('clock',16)+`<span>${new Date(nowMs()).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})} IST</span>`;
- $('#pushBtn').innerHTML=ic('upload',17)+'<span>Send to GitHub</span>'+(S.dirty?'<i class="pulse"></i>':'');
- $('#pushBtn').title=S.dirty?'You have changes that GitHub does not have yet. Click to send them.':'Everything is already on GitHub.';
+ const sy=S.sync||{state:'idle'};
+ $('#sync').innerHTML=sy.state==='pending'||sy.state==='syncing'?`<span class="sync busy">${ic('refresh',15)}<span>Sending to GitHub...</span></span>`:
+  sy.state==='error'?`<span class="sync bad" title="${esc(sy.msg)}">${ic('alert',15)}<span>Send failed. Click Send to retry.</span></span>`:
+  S.dirty?`<span class="sync warn">${ic('info',15)}<span>${S.settings.auto_send?'Changes waiting to send':'Not sent to GitHub yet'}</span></span>`:
+  `<span class="sync ok">${ic('check',15)}<span>Synced with GitHub</span></span>`;
+ const needs=S.dirty||sy.state==='error';
+ $('#pushBtn').className='btn'+(needs?'':' sec');$('#pushBtn').innerHTML=ic('upload',17)+'<span>Send now</span>'+(S.dirty&&!S.settings.auto_send?'<i class="pulse"></i>':'');
+ $('#pushBtn').title=S.settings.auto_send?'Changes are sent automatically. Click to send right now.':'Send your changes to GitHub.';
  const c=CONN;if(c){const n=c.secrets?Object.values(c.secrets).filter(Boolean).length:0;
   $('#conn').innerHTML=`<div><i class="dot ${c.connected?'ok':'warn'}"></i>GitHub ${c.connected?'connected':'not connected'}</div><div><i class="dot ${n===3?'ok':'warn'}"></i>Meta credentials ${n}/3</div><div><i class="dot ${S.settings.post_to_instagram?'ok':''}"></i>Instagram ${S.settings.post_to_instagram?'on':'off'}</div><div><i class="dot ${S.settings.post_to_facebook?'ok':''}"></i>Facebook Page ${S.settings.post_to_facebook?'on':'off'}</div>`}}
 const sig=x=>JSON.stringify([x.queue,x.posted,x.failed,x.settings,x.dirty]);
-async function load(force){const n=await api('/api/state');const changed=!S||sig(n)!==sig(S);S=n;t0=performance.now();
+let prevSync='idle',fast=null;
+const isig=x=>JSON.stringify([x.inbox&&x.inbox.items,x.inbox&&x.inbox.recent]);
+async function load(force){const n=await api('/api/state');const changed=!S||sig(n)!==sig(S),inboxChanged=S&&isig(n)!==isig(S);S=n;t0=performance.now();
  if(!CONN)await refreshConn();
- if(changed||force){const y=window.scrollY;render();window.scrollTo(0,y)}else shell()}
+ if(changed||force){const y=window.scrollY;render();window.scrollTo(0,y)}else{shell();if(inboxChanged&&tab==='schedule'&&$('#inboxbox'))$('#inboxbox').innerHTML=inboxCard()}
+ const st=S.sync.state;
+ if((st==='pending'||st==='syncing')&&!fast)fast=setInterval(()=>load(),1500);
+ if(st!=='pending'&&st!=='syncing'&&fast){clearInterval(fast);fast=null}
+ if((prevSync==='pending'||prevSync==='syncing')&&st==='idle')toast('Sent to GitHub. It will publish at the scheduled time.');
+ if((prevSync==='pending'||prevSync==='syncing')&&st==='error')toast('Could not send to GitHub. Open the red message at the top for details.','err');
+ prevSync=st}
+function afterChange(msg){if(S.settings.auto_send){toast(msg+' Sending to GitHub...');load()}else toast(msg+' Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
 async function refreshConn(){try{CONN=await api('/api/github')}catch(e){CONN={connected:false,secrets:{}}}}
 function render(){shell();$('#main').innerHTML='';({guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings})[tab]()}
 window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scrollTo(0,0);render()};
@@ -320,10 +347,18 @@ function schedule(){const q=S.queue,next=q.find(x=>x.status==='due')||q.find(x=>
   <p>${esc(next.caption)||'No caption'}</p><div class="kv">${pill(next.status)}<span class="badge">${ic(KI[next.kind],14)}${KL[next.kind]}${next.images.length>1?' / '+next.images.length+' images':''}</span></div>
   <button class="btn" onclick="openItem('queue','${next.name}')">${ic('edit',16)}<span>Open and edit</span></button></div></section>`;
  else hero=`<div class="empty"><div class="ring">${ic('calendar',30)}</div><b>Nothing is scheduled</b><span>Add a photo, carousel or Reel and pick a time. It will publish on its own.</span><button class="btn" style="margin-top:8px" onclick="go('new')">${ic('plus',16)}<span>Create your first post</span></button></div>`;
- $('#main').innerHTML=statCards()+hero+(q.length?`<div class="bar"><div class="seg" id="seg">${[['all','All'],['image','Photos'],['carousel','Carousels'],['reel','Reels']].map(([k,l])=>`<button class="${filt===k?'on':''}" onclick="setFilt('${k}')">${l}</button>`).join('')}</div>
+ $('#main').innerHTML=statCards()+'<div id="inboxbox">'+inboxCard()+'</div>'+hero+(q.length?`<div class="bar"><div class="seg" id="seg">${[['all','All'],['image','Photos'],['carousel','Carousels'],['reel','Reels']].map(([k,l])=>`<button class="${filt===k?'on':''}" onclick="setFilt('${k}')">${l}</button>`).join('')}</div>
   <div class="search">${ic('search',16)}<input id="q" placeholder="Search captions and titles" value="${esc(query)}" oninput="query=this.value;renderList()"></div></div><div id="tl"></div>`:'');
  if(q.length)renderList()}
 window.setFilt=k=>{filt=k;schedule()};
+const IST={waiting:'Waiting',ready:'Ready',processing:'Working',error:'Needs attention'};
+function inboxCard(){const ib=S.inbox;if(!ib||!ib.enabled)return '';const items=ib.items||[],rec=ib.recent||[];
+ return `<section class="card inbox"><div class="ibh"><div><h3>Inbox folder</h3><p class="sub" style="margin:0;max-width:640px">Drop images or videos into this folder and they are scheduled for you, with a caption and hashtags. Single files become separate posts. A folder of images becomes one carousel.</p></div>
+  <button class="btn sec" onclick="openInbox()">${ic('folder',16)}<span>Open folder</span></button></div><div class="path">${esc(ib.path)}</div>
+  ${items.length?`<div class="ilist">${items.map(i=>`<div class="irow ${i.status}"><span class="ist ${i.status}">${IST[i.status]||i.status}</span><b>${esc(i.name)}</b><span class="muted">${esc(i.info)}</span><span class="imsg">${esc(i.msg||'')}</span></div>`).join('')}</div>`:'<div class="muted" style="margin-top:10px">Nothing waiting. Drop a file in the folder to try it.</div>'}
+  ${rec.length?`<div class="recent">Recently scheduled: ${rec.map(r=>`<b style="color:var(--tx)">${esc(r.name.replace(/^\d{4}-\d{2}-\d{2}_\d{4}_/,''))}</b> for ${fmtT(r.when)}`).join(' / ')}</div>`:''}
+  <div class="recent">Posts go out at your daily times: <b style="color:var(--tx)">${esc((S.settings.auto_slots||[]).join(', '))}</b>. Keep this dashboard running, or turn on Start with Windows in Settings.</div></section>`}
+window.openInbox=async()=>{try{await api('/api/open_inbox',{})}catch(e){toast(e.message,'err')}};
 function renderList(){const t=query.toLowerCase();const items=S.queue.filter(x=>(filt==='all'||x.kind===filt)&&(!t||(x.title+x.caption+x.hashtags).toLowerCase().includes(t)));
  $('#tl').innerHTML=items.length?grouped(items):`<div class="empty"><b>No posts match</b><span>Try another filter or search.</span></div>`}
 function listView(b){const items=S[b];
@@ -432,8 +467,9 @@ async function submit(){const a=analyse(),m=$('#msg');m.textContent='';
  try{const r=await api('/api/create',{title:draft.title||'post',when:draft.when,caption:draft.cap,hashtags:draft.tags});
   for(const[i,f]of files.entries()){const ext=f.file.name.slice(f.file.name.lastIndexOf('.')).toLowerCase();
    const res=await fetch(`/api/upload?name=${encodeURIComponent(r.name)}&file=${encodeURIComponent(pad(i+1)+ext)}`,{method:'POST',body:f.file});if(!res.ok)throw new Error((await res.json()).error)}
-  files=[];draft={title:'',when:'',cap:'',tags:''};tab='schedule';await load(true);
-  toast('Post scheduled. Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
+  await api('/api/finish',{name:r.name});
+  files=[];draft={title:'',when:'',cap:'',tags:''};tab='schedule';history.replaceState(null,'','#schedule');await load(true);
+  afterChange('Post scheduled.')}
  catch(e){m.innerHTML=`<span style="color:var(--bad)">${esc(e.message)}</span>`;b.disabled=false;b.innerHTML=ic('calendar',17)+'<span>Schedule post</span>'}}
 function frameOf(o){return new Promise(res=>{const el=document.createElement(o.kind==='vid'?'video':'img');
  const done=()=>{const c=document.createElement('canvas'),w=el.videoWidth||el.naturalWidth,h=el.videoHeight||el.naturalHeight,k=Math.min(1,1024/Math.max(w,h));
@@ -472,24 +508,29 @@ function drawer(){const it=cur.it,all=[...it.images.map(f=>['i',f]),...it.videos
   :`<span style="flex:1"></span><button class="btn sec" onclick="copyCap()">${ic('copy',16)}<span>Copy caption</span></button>`}</div>`;
  document.body.classList.add('dopen');
  if(edit){const c=()=>$('#d_cc').textContent=`${$('#d_c').value.length} / 2200`;$('#d_c').oninput=c;c();
-  $('#d_s').onclick=async()=>{try{await api('/api/update',{name:it.name,when:$('#d_w').value,caption:$('#d_c').value,hashtags:$('#d_t').value});closeDrawer();await load(true);toast('Changes saved. Send to GitHub to publish them.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}catch(e){toast(e.message,'err')}}}}
+  $('#d_s').onclick=async()=>{try{await api('/api/update',{name:it.name,when:$('#d_w').value,caption:$('#d_c').value,hashtags:$('#d_t').value});closeDrawer();await load(true);afterChange('Changes saved.')}catch(e){toast(e.message,'err')}}}}
 window.copyCap=()=>{const it=cur.it,t=$('#d_c')?$('#d_c').value+'\n\n'+$('#d_t').value:it.caption+'\n\n'+it.hashtags;navigator.clipboard.writeText(t.trim());toast('Caption copied')};
 window.delItem=async()=>{const it=cur.it;if(!await ask('Delete this post?','This removes it for good. It cannot be undone.','Delete',true))return;
- await api('/api/delete',{bucket:it.bucket,name:it.name});closeDrawer();await load(true);toast('Post deleted')};
+ await api('/api/delete',{bucket:it.bucket,name:it.name});closeDrawer();await load(true);afterChange('Post deleted.')};
 window.retryItem=()=>{const it=cur.it,d=new Date(nowMs());d.setMinutes(d.getMinutes()+5);const dl=$('#dlg');
  dl.innerHTML=`<h3>Retry this post</h3><p class="muted" style="margin:0">Choose a new time. It returns to the schedule.</p><label for="rw">New date and time</label><input type="datetime-local" id="rw" value="${isoLocal(d)}"><div class="dact"><button class="btn ghost" onclick="$('#dlg').close()">Cancel</button><button class="btn" id="rs">Reschedule</button></div>`;dl.showModal();
- $('#rs').onclick=async()=>{await api('/api/retry',{name:it.name,when:$('#rw').value});dl.close();closeDrawer();await load(true);toast('Moved back to the schedule. Send to GitHub next.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}};
+ $('#rs').onclick=async()=>{await api('/api/retry',{name:it.name,when:$('#rw').value});dl.close();closeDrawer();await load(true);afterChange('Moved back to the schedule.')}};
 
 /* ---------- settings ---------- */
 function settings(){const s=S.settings;$('#main').innerHTML=`
  <div class="stat3"><div class="card" id="gh"><h3>GitHub</h3><p class="sub">Loading...</p></div>
- <div class="card"><h3>Meta credentials</h3><p class="sub">Stored as encrypted GitHub secrets. Never kept on this PC.</p>
-  <div class="kv"><span class="badge">Token <span id="st_t"></span></span><span class="badge">Instagram ID <span id="st_i"></span></span><span class="badge">Page ID <span id="st_f"></span></span></div></div></div>
+ <div class="card" id="meta"><h3>Meta credentials</h3><p class="sub">Loading...</p></div></div>
  <section class="card"><h3>Posting</h3><p class="sub">Where posts go, and how strict the timing is.</p>
   <label class="sw"><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''}><span></span>Post to Instagram</label>
   <label class="sw"><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''}><span></span>Post to Facebook Page</label>
+  <label class="sw"><input type="checkbox" id="s_as" ${s.auto_send?'checked':''}><span></span>Send to GitHub automatically after every change</label>
   <div class="grid2"><div><label for="s_tz">Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label for="s_gr">Skip posts later than (minutes)</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
   <label for="s_repo">GitHub repository (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo"></section>
+ <section class="card"><h3>Inbox folder</h3><p class="sub">Put files in a folder and they are scheduled by themselves.</p>
+  <label class="sw"><input type="checkbox" id="s_ib" ${s.inbox_enabled?'checked':''}><span></span>Auto-schedule files dropped in the Inbox folder</label>
+  <label for="s_sl">Daily posting times (24-hour, comma separated). New files take the next free time.</label><input id="s_sl" value="${esc((s.auto_slots||[]).join(', '))}" placeholder="09:00, 13:00, 18:00">
+  <div class="path">${esc((S.inbox&&S.inbox.path)||'')}</div><p style="margin:10px 0 0"><button class="btn sec" type="button" onclick="openInbox()">${ic('folder',16)}<span>Open Inbox folder</span></button></p>
+  <label class="sw" style="margin-top:16px"><input type="checkbox" id="s_au" ${S.autostart?'checked':''}><span></span>Start this dashboard when Windows starts (needed for the Inbox to work after a restart)</label></section>
  <section class="card"><h3>Captions</h3><p class="sub">Used by Generate with AI and as the fallback hashtags.</p>
   <label for="s_bn">Brand note: tone, language, what you sell</label><textarea id="s_bn" style="min-height:76px">${esc(s.brand_note)}</textarea>
   <label for="s_ht">Default hashtags</label><textarea id="s_ht" style="min-height:76px">${esc(s.default_hashtags)}</textarea>
@@ -503,8 +544,8 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label for="m_t">Access token (never-expiring Page or System User token)</label><input type="password" id="m_t" autocomplete="off" placeholder="Paste token">
   <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
   <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
- githubCard();$('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
- $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
+ githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
+ $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
  try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
  const tick=ok=>ok?'<b style="color:var(--ok)">saved</b>':'<b style="color:var(--warn)">not set</b>';
@@ -516,11 +557,31 @@ async function githubCard(){const el=$('#gh');if(!el)return;let g;
  if($('#g_b'))$('#g_b').onclick=async()=>{const b=$('#g_b');b.disabled=true;b.textContent='Creating...';
   const r=await api('/api/connect',{repo:$('#g_r').value.trim()});
   if(r.ok){toast('GitHub connected');await load(true)}else{$('#g_m').innerHTML=`<div class="hint err"><pre>${esc(r.output)}</pre></div>`;b.disabled=false;b.textContent='Create repository and connect'}}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ago=s=>{if(!s)return '';const m=Math.round((nowMs()-new Date(s.replace(' ','T')))/6e4);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
+async function connCard(){const el=$('#meta');if(!el)return;let r={status:null};try{r=await api('/api/connection')}catch(e){}
+ const st=r.status,sec=(CONN&&CONN.secrets)||{},n=Object.values(sec).filter(Boolean).length;
+ const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h3>Meta credentials</h3><p class="sub" style="margin-bottom:8px">Stored as encrypted GitHub secrets. Only the first characters are shown here.</p></div>${st?`<span class="pill ${st.ok?'p-posted':'p-failed'}">${st.ok?'Healthy':'Needs attention'}</span>`:`<span class="pill p-due">Not checked</span>`}</div>`;
+ if(!st){el.innerHTML=head+`<div class="kv"><span class="badge">${n} of 3 secrets saved</span></div><p class="muted">Run a check to see which Page and Instagram account are connected.</p><button class="btn sec" id="chk" onclick="checkConn()">${ic('refresh',16)}<span>Check connection</span></button>`;return}
+ const t=st.token||{},pg=st.page||{},ig=st.instagram||{};
+ el.innerHTML=head+`<div class="kvrow"><span>Facebook Page</span><span><b>${esc(pg.name||'Not found')}</b> <span class="mono">${esc(pg.id||'')}</span></span></div>
+  <div class="kvrow"><span>Instagram</span><span><b>${ig.username?'@'+esc(ig.username):'Not found'}</b> <span class="mono">${esc(ig.id||'')}</span></span></div>
+  <div class="kvrow"><span>Access token</span><span class="mono">${esc(t.preview||'')}</span></div>
+  <div class="kvrow"><span>Token type</span><span>${esc((t.type||'').toLowerCase())}, ${t.expires==='never'?'never expires':'expires '+esc(t.expires)}</span></div>
+  <div class="kvrow"><span>Permissions</span><span>${(t.missing_scopes||[]).length?'<b style="color:var(--bad)">Missing: '+esc(t.missing_scopes.join(', '))+'</b>':'All 5 required permissions granted'}</span></div>
+  ${(st.problems||[]).map(p=>`<div class="note err" style="margin-top:10px">${ic('alert',16)}<span>${esc(p)}</span></div>`).join('')}
+  <div style="display:flex;align-items:center;gap:12px;margin-top:14px"><button class="btn sec" id="chk" onclick="checkConn()">${ic('refresh',16)}<span>Check now</span></button><span class="muted">Checked ${ago(st.checked_at)}. Rechecked automatically every 12 hours.</span></div>`}
+window.checkConn=async()=>{const b=$('#chk');if(b){b.disabled=true;b.innerHTML=ic('refresh',16)+'<span>Checking...</span>'}
+ try{const before=((await api('/api/connection')).status||{}).checked_at;const r=await api('/api/verify',{});if(!r.ok)throw new Error(r.output||'Could not start the check');
+  toast('Checking with Meta. This takes about 30 seconds.');
+  for(let i=0;i<30;i++){await sleep(4000);const c=await api('/api/connection?refresh=1');if(c.status&&c.status.checked_at!==before){toast('Connection checked');if(tab==='settings')connCard();return}}
+  toast('The check is still running. Try again in a minute.','err')}
+ catch(e){toast(e.message,'err')}if(b){b.disabled=false}};
 async function saveSecrets(){const b=$('#m_s'),m=$('#m_msg');b.disabled=true;b.textContent='Checking with Meta...';
  const r=await api('/api/secrets',{token:$('#m_t').value,ig_id:$('#m_i').value,fb_id:$('#m_f').value});
  const info=Object.entries(r.info||{}).map(([k,v])=>`${k==='instagram'?'Instagram':'Facebook Page'}: <b>${esc(v)}</b>`).join(' / ');
  m.innerHTML=`<div class="note ${r.ok?'okk':'err'}">${ic(r.ok?'check':'alert',16)}<span>${esc(r.message)} ${info}</span></div>`;
- if(r.ok){$('#m_t').value='';githubCard();refreshConn().then(shell)}b.disabled=false;b.textContent='Verify and save'}
+ if(r.ok){$('#m_t').value='';githubCard();refreshConn().then(()=>{shell();connCard();checkConn()})}b.disabled=false;b.textContent='Verify and save'}
 async function findPages(){const b=$('#a_b'),o=$('#a_out');b.disabled=true;b.textContent='Asking Meta...';
  try{const r=await api('/api/meta_lookup',{token:$('#a_t').value,app_secret:$('#a_s').value});
   if(!r.ok)o.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(r.message)}</span></div>`;
@@ -529,7 +590,7 @@ async function findPages(){const b=$('#a_b'),o=$('#a_out');b.disabled=true;b.tex
  catch(e){o.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(e.message)}</span></div>`}
  b.disabled=false;b.textContent='Find my Pages'}
 async function usePage(id){const r=await api('/api/meta_use',{page_id:id});$('#a_out').insertAdjacentHTML('afterbegin',`<div class="note ${r.ok?'okk':'err'}" style="margin-bottom:8px">${ic(r.ok?'check':'alert',16)}<span>${esc(r.message)} ${Object.values(r.info||{}).map(esc).join(' / ')}</span></div>`);
- if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard();refreshConn().then(shell)}}
+ if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard();refreshConn().then(()=>{shell();connCard();checkConn()})}}
 
 /* ---------- send to GitHub ---------- */
 $('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Sending...</span>';

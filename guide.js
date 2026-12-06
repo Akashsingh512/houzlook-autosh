@@ -92,7 +92,7 @@ const GUIDE = () => [
  {id:'test', title:'8 · Send a first test post', html:`
   <ol>
    <li>Dashboard → <b>New post</b> (top of the left sidebar). Drop one JPG image, give a title, set the time <b>10 minutes from now</b>, write a short caption, click <b>Schedule post</b>.</li>
-   <li>Click <b>Send to GitHub</b> (top-right). Wait for “Sent to GitHub”.</li>
+   <li>It is sent to GitHub by itself a few seconds later. The top bar shows <b>Sending to GitHub...</b> and then <b>Synced with GitHub</b>. (If you turned automatic sending off in Settings, click <b>Send now</b>.)</li>
    <li>Open ${L('https://github.com/' + REPO() + '/actions', 'the Actions tab')} — a run called <b>post</b> appears every few minutes. A green tick = OK.</li>
    <li>At the scheduled time (±5 min) the post appears on Instagram and the Page. The folder then moves to the <b>Posted</b> tab.</li>
    <li>If it lands in <b>Failed</b>, open it in the dashboard — the red box shows Meta's reason (see Troubleshooting below).</li>
@@ -101,13 +101,22 @@ const GUIDE = () => [
  {id:'daily', title:'9 · Daily use: how to schedule posts', html:`
   <ol>
    <li><b>New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
-   <li>Click <b>Send to GitHub</b>. <b>Nothing posts until you do this.</b></li>
-   <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. Click any post to open it: you can change the time and caption, or delete it (send to GitHub again after editing). The Send to GitHub button shows a pulsing dot whenever there is something to send.</li>
+   <li>Wait for <b>Synced with GitHub</b> in the top bar. Sending is automatic, and it is what lets the cloud publisher see your post.</li>
+   <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. Click any post to open it: you can change the time and caption, or delete it (changes are sent to GitHub automatically). The top bar tells you when something is still waiting to send.</li>
   </ol>
   <table class="gt"><tr><th>You add</th><th>It posts as</th></tr>
    <tr><td>1 image</td><td>Photo (Instagram + Facebook)</td></tr>
    <tr><td>2–10 images</td><td>Carousel (order = file order you added)</td></tr>
    <tr><td>1 video</td><td>Reel (Instagram) + video (Facebook)</td></tr></table>
+  <p><b>Skip the form: use the Inbox folder.</b> On the Schedule page, click <b>Open folder</b> (or find the <code>Inbox</code> folder inside the project) and drop your files in:</p>
+  <ul>
+   <li><b>A single image or video</b> becomes its own post (a photo or a Reel).</li>
+   <li><b>A folder of images</b> becomes one carousel. The folder name is the title.</li>
+   <li>The dashboard writes the caption and hashtags with AI and gives the post the next free daily time (set in Settings, for example 09:00, 13:00, 18:00).</li>
+   <li>Want your own words or time? Put a <code>caption.txt</code> (and optionally <code>hashtags.txt</code> and <code>time.txt</code> like <code>2026-12-10 18:30</code>) inside the folder. For a single loose file, a text file with the same name (<code>photo.txt</code> next to <code>photo.jpg</code>) is used as the caption.</li>
+   <li>After it is scheduled, your original files are moved to <code>Inbox/Processed</code>, so nothing is lost or scheduled twice.</li>
+   <li>This only works while the dashboard is running. Turn on <b>Start this dashboard when Windows starts</b> in Settings.</li>
+  </ul>
   <p><b>Media rules that avoid failures</b></p>
   <ul>
    <li><b>Photos:</b> use <b>JPG</b>. Instagram officially supports JPEG only; PNG may be rejected. Under 8 MB. Best size 1080x1350 (4:5) or 1080x1080.</li>
@@ -140,12 +149,12 @@ const GUIDE = () => [
    <tr><td>“Missing permission” / error #200 / #10</td><td>Token lacks one of the 5 permissions, or the system user lacks Full control on the Page / Instagram. Re-check step 6 assets and permissions, generate a new token.</td></tr>
    <tr><td>Page list is empty (“Find my Pages”)</td><td>That Facebook profile is not an admin of the Page. Use the System User route (step 6) or add the profile under Page → Settings → Page access.</td></tr>
    <tr><td>Token says “expired” / error 190</td><td>It was a short-lived token. Make a System User token with expiry <b>Never</b>.</td></tr>
-   <tr><td>Failed: “Media not public yet”</td><td>You didn't click <b>Send to GitHub</b>, or the repo is private. Repo must be public. Retry from the Failed tab.</td></tr>
+   <tr><td>Failed: “Media not public yet”</td><td>The post had not reached GitHub yet (check the top bar says <b>Synced with GitHub</b>), or the repo is private. Repo must be public. Retry from the Failed tab.</td></tr>
    <tr><td>Failed: “Instagram processing failed”</td><td>Video/photo format not accepted. Use JPG; Reels as H.264 MP4 under 100 MB; re-export and retry.</td></tr>
    <tr><td>Failed: “Only photos/videos…” or aspect-ratio error</td><td>Crop the image to between 4:5 and 1.91:1; videos 9:16 recommended.</td></tr>
-   <tr><td>Post didn't go out, nothing in Failed</td><td>Not sent to GitHub, or Actions hasn't run yet. Click <b>Send to GitHub</b>, check the Actions tab, set up step 10.</td></tr>
+   <tr><td>Post didn't go out, nothing in Failed</td><td>Not synced to GitHub yet, or Actions hasn't run yet. Check the top bar, click <b>Send now</b>, look at the Actions tab, and set up step 10.</td></tr>
    <tr><td>Posted twice</td><td>Make sure no older scheduler (another PC task or workflow) uses the same Page.</td></tr>
-   <tr><td>Send to GitHub says “rejected / not up to date”</td><td>GitHub updated state in the meantime — just click the button again (it pulls first).</td></tr>
+   <tr><td>Send to GitHub says “rejected / not up to date”</td><td>GitHub updated state in the meantime — just click <b>Send now</b> again (it pulls first).</td></tr>
    <tr><td>File too large when pushing</td><td>GitHub blocks files over 100 MB. Compress the video.</td></tr>
   </table>`},
 
@@ -153,7 +162,7 @@ const GUIDE = () => [
   <ul>
    <li><b>System User token:</b> never expires, but stops working if the system user loses its assets or is deleted. If posts suddenly fail with permission errors, regenerate it (step 6) and save it again (step 7).</li>
    <li><b>GitHub token for cron-job.org:</b> expires on the date you chose — renew before then.</li>
-   <li><b>Always click “Send to GitHub”</b> after changes. It also pulls the latest state first, so you never overwrite what the cloud poster recorded.</li>
+   <li><b>Keep the dashboard running</b> (it can sit minimised). It sends your changes and watches the Inbox folder. In Settings, turn on <b>Start this dashboard when Windows starts</b> so it survives restarts.</li>
    <li><b>Delete test posts</b> before connecting real tokens so a dummy doesn't go live.</li>
    <li><b>Logs:</b> repo → Actions → latest <b>post</b> run → <b>Post due items</b> step, or <code>log.txt</code> in the repo.</li>
    <li><b>Security:</b> never paste tokens in chats, screenshots or files. If one leaks, revoke it in Business Settings and generate a new one.</li>

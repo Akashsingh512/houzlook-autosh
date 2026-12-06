@@ -150,6 +150,60 @@ def finish(folder: Path, dest: Path):
                 p.unlink()
 
 
+STATUS_FILE = BASE / "status.json"
+
+
+def mask(s, keep=5):
+    """Show only the first few characters, hide the rest."""
+    s = s or ""
+    return s[:keep] + "*" * max(4, min(len(s) - keep, 18)) if s else ""
+
+
+def verify():
+    """Check the saved credentials with Meta and write a masked, public-safe summary to status.json."""
+    st = {"checked_at": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "ok": False, "problems": []}
+    try:
+        d = requests.get(f"{GRAPH}/debug_token", params={"input_token": TOKEN, "access_token": TOKEN},
+                         timeout=30).json().get("data", {})
+        need = {"pages_show_list", "pages_manage_posts", "pages_read_engagement",
+                "instagram_basic", "instagram_content_publish"}
+        missing = sorted(need - set(d.get("scopes", [])))
+        exp = d.get("expires_at") or 0
+        st["token"] = {"preview": mask(TOKEN, 6), "type": d.get("type"), "valid": bool(d.get("is_valid")),
+                       "expires": "never" if not exp else datetime.fromtimestamp(exp, TZ).strftime("%Y-%m-%d %H:%M"),
+                       "missing_scopes": missing}
+        page = requests.get(f"{GRAPH}/{PAGE_ID}", params={"fields": "name", "access_token": TOKEN}, timeout=30).json()
+        ig = requests.get(f"{GRAPH}/{IG_ID}", params={"fields": "username", "access_token": TOKEN}, timeout=30).json()
+        st["page"] = {"id": mask(PAGE_ID, 4), "name": page.get("name")}
+        st["instagram"] = {"id": mask(IG_ID, 5), "username": ig.get("username")}
+        if not d.get("is_valid"):
+            st["problems"].append("The access token is not valid any more. Generate a new one.")
+        if missing:
+            st["problems"].append("Token is missing permissions: " + ", ".join(missing))
+        if not page.get("name"):
+            st["problems"].append("The token cannot see the Facebook Page.")
+        if not ig.get("username"):
+            st["problems"].append("The token cannot see the Instagram account.")
+        if exp and exp - time.time() < 7 * 86400:
+            st["problems"].append("The token expires soon. Replace it with a never-expiring token.")
+        st["ok"] = not st["problems"]
+    except Exception as e:
+        st["problems"].append(f"Could not reach Meta: {e}")
+    STATUS_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
+    log.info("VERIFY ok=%s problems=%s", st["ok"], st["problems"])
+    return st
+
+
+def maybe_verify(max_age_h=12):
+    try:
+        old = datetime.strptime(json.loads(STATUS_FILE.read_text(encoding="utf-8"))["checked_at"], "%Y-%m-%d %H:%M")
+        if (datetime.now(TZ).replace(tzinfo=None) - old).total_seconds() < max_age_h * 3600:
+            return
+    except Exception:
+        pass
+    verify()
+
+
 def run_once(dry=False):
     now = datetime.now(TZ).replace(tzinfo=None)
     for f in sorted(QUEUE.iterdir()) if QUEUE.exists() else []:
@@ -182,3 +236,7 @@ if __name__ == "__main__":
                 print(f"{parse_folder(f) or 'BAD NAME'}  {kind:9}  {f.name}")
     elif cmd == "once":
         run_once("--dry-run" in sys.argv)
+        if "--dry-run" not in sys.argv and TOKEN:
+            maybe_verify()
+    elif cmd == "verify":
+        verify()
