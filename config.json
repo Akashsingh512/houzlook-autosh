@@ -8,7 +8,9 @@
   "caption_emojis": false,
   "auto_send": true,
   "auto_trigger": true,
-  "inbox_paths": [],
+  "inbox_paths": [
+    "G:\\My Drive\\Postify Inbox"
+  ],
   "inbox_enabled": true,
   "default_platforms": [
     "instagram",
