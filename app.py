@@ -672,6 +672,55 @@ def trigger_loop():
         time.sleep(20)
 
 
+# ---------------------------------------------------------------- choose which folders to watch
+def pick_folder():
+    """Open the normal Windows folder picker on this PC and return the chosen path ('' if cancelled)."""
+    ps = ("Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form; $o.TopMost = $true; "
+          "$f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Choose a folder for Postify to watch'; "
+          "$f.ShowNewFolderButton = $true; if ($f.ShowDialog($o) -eq 'OK') { Write-Output $f.SelectedPath }")
+    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=300)
+    return r.stdout.strip()
+
+
+def _same(x, y):
+    try:
+        return Path(x).resolve() == Path(y).resolve()
+    except OSError:
+        return str(x).lower() == str(y).lower()
+
+
+def watch_add(raw):
+    p = Path(str(raw).strip().strip('"'))
+    if not str(p).strip():
+        raise ValueError("Type or choose a folder first.")
+    if not p.is_dir():
+        raise ValueError("That folder does not exist. Check the path.")
+    rp, rb = p.resolve(), BASE.resolve()
+    if rp == Path(rp.anchor):
+        raise ValueError("Choose a normal folder, not a whole drive.")
+    if _same(rp, INBOX):
+        raise ValueError("The built-in Inbox is already watched.")
+    if rp == rb or rb in rp.parents or rp in rb.parents:
+        raise ValueError("That folder is the project folder, or contains it. Choose a separate folder for your media.")
+    cur = [x for x in (settings().get("inbox_paths") or []) if str(x).strip()]
+    if any(_same(x, rp) for x in cur):
+        raise ValueError("That folder is already being watched.")
+    cur.append(str(p))
+    save_settings({"inbox_paths": cur})
+    ensure_structure(p)
+    log_event("folders", f"Now watching {p}", "ok")
+    return str(p)
+
+
+def watch_remove(raw):
+    cur = [x for x in (settings().get("inbox_paths") or []) if str(x).strip()]
+    new = [x for x in cur if not _same(x, raw)]
+    if len(new) == len(cur):
+        raise ValueError("That folder is not in the list.")
+    save_settings({"inbox_paths": new})
+    log_event("folders", f"Stopped watching {raw}")
+
+
 # ---------------------------------------------------------------- start with Windows
 STARTUP = Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs/Startup/AutoPoster.bat"
 
@@ -1061,9 +1110,18 @@ class H(BaseHTTPRequestHandler):
                     autostart_set(bool(d.pop("autostart")))
                 save_settings(d)
                 return self.send(200, {"ok": True})
+            if u.path == "/api/pick_folder":
+                return self.send(200, {"path": pick_folder()})
+            if u.path == "/api/watch_add":
+                return self.send(200, {"ok": True, "path": watch_add(self.json_in().get("path", ""))})
+            if u.path == "/api/watch_remove":
+                watch_remove(self.json_in().get("path", ""))
+                return self.send(200, {"ok": True})
             if u.path == "/api/open_inbox":
-                INBOX.mkdir(exist_ok=True)
-                os.startfile(str(INBOX))
+                want = self.json_in().get("path")
+                target = next((r for r in inbox_roots() if want and _same(r, want)), INBOX)
+                target.mkdir(exist_ok=True)
+                os.startfile(str(target))
                 return self.send(200, {"ok": True})
             if u.path == "/api/verify":
                 ok, out = run_verify()

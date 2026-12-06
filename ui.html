@@ -219,6 +219,11 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 .ev .kd{width:58px;flex:none;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
 .ev.ok .mg{color:var(--ok)}.ev.error .mg{color:var(--bad)}
 .hb{display:flex;gap:10px;align-items:center}.hb .dot{flex:none}
+.chead{display:flex;align-items:center;gap:12px;cursor:pointer;user-select:none}.chead h3{margin:0 0 2px}
+.chev svg{transition:transform .2s;color:var(--mut)}.sect.closed .chev svg{transform:rotate(-90deg)}
+.sbody{margin-top:14px}.sect.closed{padding-bottom:16px}
+.addrow{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.addrow input{flex:1;min-width:240px}
+.evl.scroll{max-height:380px;overflow:auto;padding-right:6px}.showmore{margin-top:10px;text-align:center}
 </style></head><body>
 <div class="app">
  <aside class="side">
@@ -271,6 +276,7 @@ const IC={
  refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
  logo:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 16l2 2 4-4"/>',
  pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'};
 const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
@@ -400,7 +406,8 @@ setInterval(()=>{document.querySelectorAll('[data-cd]').forEach(e=>e.textContent
 let actData=null,actTimer=null;
 function activityView(){$('#main').innerHTML='<div id="act"><div class="muted">Loading...</div></div>';loadAct();
  if(actTimer)clearInterval(actTimer);actTimer=setInterval(()=>{if(tab!=='activity'){clearInterval(actTimer);actTimer=null;return}loadAct()},2000)}
-async function loadAct(){try{actData=await api('/api/activity')}catch(e){if($('#act'))$('#act').innerHTML=`<div class="note err">${ic('alert',16)}<span>Could not load: ${esc(e.message)}. The dashboard server may be an old version. Close it and open Open Dashboard.bat again.</span></div>`;return}drawAct()}
+async function loadAct(force){try{actData=await api('/api/activity')}catch(e){if($('#act'))$('#act').innerHTML=`<div class="note err">${ic('alert',16)}<span>Could not load: ${esc(e.message)}. The dashboard server may be an old version. Close it and open Open Dashboard.bat again.</span></div>`;return}
+ const ae=document.activeElement;if(!force&&ae&&ae.id==='w_path')return;drawAct()}
 const agoSec=s=>s==null?'never':s<5?'just now':s<60?Math.round(s)+' s ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago';
 function pipe(steps){return `<div class="pipe">${steps.map(([l,s])=>`<div class="ps ${s}"><i>${s==='done'?ic('check',12):s==='err'?ic('alert',12):s==='active'?ic('refresh',12):''}</i><span>${l}</span></div>`).join('<b class="pl"></b>')}</div>`}
 function drawAct(){const d=actData,el=$('#act');if(!el||!d)return;
@@ -424,12 +431,33 @@ function drawAct(){const d=actData,el=$('#act');if(!el||!d)return;
    <div class="why">${q.synced?(due?'On GitHub and due. The cloud publisher is picking it up.':'On GitHub. It publishes at its time.'):(syncing?'Sending to GitHub now.':d.auto_send?'Waiting to be sent to GitHub.':'Not sent yet. Click Send now.')}</div></div>`)});
  d.failed.forEach(f=>rows.push(`<div class="arow bad"><div class="nm"><b>${esc(f.title)}</b><span>${fmtT(f.when)}</span></div>${pipe([['Found','done'],['Caption','done'],['Scheduled','done'],['On GitHub','done'],['Published','err']])}<div class="why">${esc((f.error||'').slice(0,260))}</div></div>`));
  d.posted.forEach(p=>rows.push(`<div class="arow"><div class="nm"><b>${esc(p.title)}</b><span>${fmtT(p.when)} / ${Object.keys(p.done||{}).map(k=>(PLATS.find(x=>x[0]===k)||[0,k])[1]).join(', ')||'published'}</span></div>${pipe([['Found','done'],['Caption','done'],['Scheduled','done'],['On GitHub','done'],['Published','done']])}</div>`));
- const folders=ib.roots.map(r=>`<div class="kvrow" style="align-items:center"><span class="hb" style="width:auto;flex:1"><i class="dot ${r.exists?'ok':'warn'}"></i><span class="mono" style="color:var(--tx)">${esc(r.path)}</span></span><span>${r.exists?(r.waiting?`<b style="color:var(--acc)">${r.waiting} waiting</b>`:'<span class="muted">empty</span>'):'<b style="color:var(--bad)">folder not found</b>'}</span>${r.primary?`<button class="btn sec sm" onclick="openInbox()">${ic('folder',14)}<span>Open</span></button>`:''}</div>`).join('');
- const ev=d.events.map(e=>`<div class="ev ${e.level}"><span class="tm">${e.t.slice(11,19)}</span><span class="kd">${esc(e.kind)}</span><span class="mg">${esc(e.msg)}</span></div>`).join('')||'<div class="muted" style="padding:10px 0">Nothing yet. Drop a file in the Inbox or schedule a post.</div>';
+ const folders=ib.roots.map((r,i)=>`<div class="kvrow" style="align-items:center"><span class="hb" style="width:auto;flex:1"><i class="dot ${r.exists?'ok':'warn'}"></i><span class="mono" style="color:var(--tx)">${esc(r.path)}</span>${r.primary?'<span class="badge">built in</span>':''}</span><span>${r.exists?(r.waiting?`<b style="color:var(--acc)">${r.waiting} waiting</b>`:'<span class="muted">empty</span>'):'<b style="color:var(--bad)">folder not found</b>'}</span>${r.exists?`<button class="btn sec sm" onclick="openWatch(${i})">${ic('folder',14)}<span>Open</span></button>`:''}${r.primary?'':`<button class="iconbtn" style="width:30px;height:30px" title="Stop watching this folder" aria-label="Stop watching" onclick="rmWatch(${i})">${ic('x',14)}</button>`}</div>`).join('');
+ const more=(k,n,total)=>total>n?`<div class="showmore"><button class="btn ghost sm" onclick="moreAct('${k}')">${actMore[k]?'Show less':`Show all ${total}`}</button></div>`:'';
+ const progRows=actMore.prog?rows:rows.slice(0,4);
+ const evAll=d.events,evShow=actMore.log?evAll:evAll.slice(0,8);
+ const ev=evShow.map(e=>`<div class="ev ${e.level}"><span class="tm">${e.t.slice(11,19)}</span><span class="kd">${esc(e.kind)}</span><span class="mg">${esc(e.msg)}</span></div>`).join('')||'<div class="muted" style="padding:10px 0">Nothing yet. Drop a file in the Inbox or schedule a post.</div>';
+ const inProg=ib.items.length+d.queue.length+d.failed.length;
+ const addForm=`<div class="addrow"><input id="w_path" placeholder="Paste a folder path, for example G:\\My Drive\\Another Folder" value="${esc(actPath)}" oninput="actPath=this.value" onkeydown="if(event.key==='Enter')addWatch()" aria-label="Folder path"><button class="btn sec" onclick="browseWatch()">${ic('folder',16)}<span>Browse...</span></button><button class="btn" onclick="addWatch()">${ic('plus',16)}<span>Add folder</span></button></div><div id="w_msg">${actMsg}</div>`;
  el.innerHTML=cards+(sy.state==='error'?`<div class="note err" style="margin-bottom:14px">${ic('alert',16)}<span>Last send to GitHub failed: ${esc((sy.msg||'').split('\n').filter(Boolean).slice(-1)[0]||'')}</span></div>`:'')+
-  `<section class="card"><h3>Posts in progress</h3><p class="sub">Every post and where it is on its way: found, caption, scheduled, on GitHub, published.</p>${rows.join('')||'<div class="muted">No posts yet. Drop a file in the Inbox.</div>'}</section>
-  <section class="card"><h3>Watched folders</h3><p class="sub">Files dropped here are picked up automatically while the dashboard is running.</p>${folders}</section>
-  <section class="card"><h3>Live log</h3><p class="sub">The latest events, newest first.</p><div class="evl">${ev}</div></section>`}
+  sect('prog','Posts in progress',`${inProg} in progress, ${d.posted.length} recently published. Found, caption, scheduled, on GitHub, published.`,rows.length,(progRows.join('')||'<div class="muted">No posts yet. Drop a file in the Inbox.</div>')+more('prog',4,rows.length))+
+  sect('folders','Watched folders','Files dropped here are picked up automatically while the dashboard is running.',ib.roots.length,folders+addForm)+
+  sect('log','Live log','The latest events, newest first.',evAll.length,`<div class="evl ${actMore.log?'scroll':''}">${ev}</div>`+more('log',8,evAll.length))}
+let actColl=JSON.parse(localStorage.getItem('actColl')||'{}'),actMore=JSON.parse(localStorage.getItem('actMore')||'{}'),actMsg='',actPath='';
+const saveAct=()=>{localStorage.setItem('actColl',JSON.stringify(actColl));localStorage.setItem('actMore',JSON.stringify(actMore))};
+window.togAct=k=>{actColl[k]=!actColl[k];saveAct();drawAct()};
+window.moreAct=k=>{actMore[k]=!actMore[k];saveAct();drawAct()};
+function sect(k,title,sub,count,body){const c=actColl[k];
+ return `<section class="card sect ${c?'closed':''}"><div class="chead" onclick="togAct('${k}')" role="button" tabindex="0" aria-expanded="${!c}" onkeydown="if(event.key==='Enter')togAct('${k}')"><div style="flex:1"><h3>${title}</h3><p class="sub" style="margin:0">${sub}</p></div>${count!=null?`<span class="badge">${count}</span>`:''}<span class="chev">${ic('down',18)}</span></div>${c?'':`<div class="sbody">${body}</div>`}</section>`}
+const wmsg=(k,t)=>`<div class="note ${k==='ok'?'okk':k==='err'?'err':''}" style="margin-top:10px">${ic(k==='ok'?'check':k==='err'?'alert':'info',16)}<span>${esc(t)}</span></div>`;
+async function addWatch(p){const path=(p!==undefined?p:(($('#w_path')||{}).value||actPath)).trim();
+ try{await api('/api/watch_add',{path});actPath='';actMsg=wmsg('ok',`Now watching ${path}. Files dropped there are scheduled automatically.`)}catch(e){actMsg=wmsg('err',e.message)}
+ await loadAct(true)}
+async function browseWatch(){actMsg=wmsg('info','A folder window opened on your PC. Choose a folder in it. If you cannot see it, check behind this window.');drawAct();
+ try{const r=await api('/api/pick_folder',{});if(r.path){await addWatch(r.path)}else{actMsg='';drawAct()}}catch(e){actMsg=wmsg('err',e.message);drawAct()}}
+window.rmWatch=async i=>{const r=actData.inbox.roots[i];if(!r||r.primary)return;
+ if(!await ask('Stop watching this folder?',`${r.path} will no longer be checked. The files in it are not touched.`,'Stop watching'))return;
+ try{await api('/api/watch_remove',{path:r.path});actMsg=wmsg('ok','Stopped watching that folder.')}catch(e){actMsg=wmsg('err',e.message)}await loadAct(true)};
+window.openWatch=i=>api('/api/open_inbox',{path:actData.inbox.roots[i].path}).catch(e=>toast(e.message,'err'));
 
 /* ---------- calendar ---------- */
 let calMonth=new Date();
