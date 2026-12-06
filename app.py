@@ -156,12 +156,15 @@ def load_events():
 PLOCK = threading.Lock()      # guards the debounce timer
 PUSHLOCK = threading.Lock()   # one git operation at a time
 QLOCK = threading.RLock()     # one queue change at a time
-SYNC = {"state": "idle", "msg": "", "last": None}   # idle | pending | syncing | error
+SYNC = {"state": "idle", "msg": "", "last": None, "pulled": None}   # idle | pending | syncing | error
+_attempt = [0.0]
+_last_pull = [0.0]
 _timer = None
 
 
 def run_push():
     with PUSHLOCK:
+        _attempt[0] = time.time()
         SYNC.update(state="syncing", msg="")
         log_event("sync", "Sending changes to GitHub")
         try:
@@ -170,6 +173,8 @@ def run_push():
             ok, out = False, str(e)
         SYNC.update(state="idle" if ok else "error", msg="" if ok else out[-600:],
                     last=datetime.now().isoformat(timespec="seconds"))
+        if ok:
+            SYNC["pulled"] = datetime.now().isoformat(timespec="seconds")
         log_event("sync", "Sent to GitHub" if ok else "Could not send to GitHub: " + out.strip().splitlines()[-1][:160],
                   "ok" if ok else "error")
         return ok, out
@@ -635,10 +640,32 @@ def activity():
             "auto_send": settings().get("auto_send", True), "events": list(EVENTS)[:80]}
 
 
+def auto_pull():
+    """Every minute, bring the cloud's results (published posts, status) down to this PC."""
+    if not (BASE / ".git").exists() or SYNC["state"] in ("pending", "syncing") or time.time() - _last_pull[0] < 60:
+        return
+    _last_pull[0] = time.time()
+    with PUSHLOCK:
+        c, o = git("pull", "--rebase", "--autostash", "-q")
+        if c:
+            git("rebase", "--abort")
+            log_event("sync", "Could not get updates from GitHub: " + (o.strip().splitlines() or [""])[-1][:140], "error")
+        else:
+            SYNC["pulled"] = datetime.now().isoformat(timespec="seconds")
+
+
+def auto_push_safety():
+    """If something is still not on GitHub (a failed send, or a file added by hand), try again by itself."""
+    if settings().get("auto_send", True) and SYNC["state"] in ("idle", "error") and time.time() - _attempt[0] > 90 and is_dirty():
+        schedule_push(1)
+
+
 def trigger_loop():
     while True:
         try:
             trigger_tick()
+            auto_push_safety()
+            auto_pull()
             track_outcomes()
         except Exception:
             pass

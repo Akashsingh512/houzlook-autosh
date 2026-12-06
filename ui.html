@@ -327,8 +327,8 @@ function shell(){
   S.dirty?`<span class="sync warn">${ic('info',15)}<span>${S.settings.auto_send?'Changes waiting to send':'Not sent to GitHub yet'}</span></span>`:
   `<span class="sync ok">${ic('check',15)}<span>Synced with GitHub</span></span>`;
  const needs=S.dirty||sy.state==='error';
- $('#pushBtn').className='btn'+(needs?'':' sec');$('#pushBtn').innerHTML=ic('upload',17)+'<span>Send now</span>'+(S.dirty&&!S.settings.auto_send?'<i class="pulse"></i>':'');
- $('#pushBtn').title=S.settings.auto_send?'Changes are sent automatically. Click to send right now.':'Send your changes to GitHub.';
+ $('#pushBtn').className='btn'+(needs?'':' sec');$('#pushBtn').innerHTML=ic('upload',17)+'<span>Sync now</span>'+(S.dirty&&!S.settings.auto_send?'<i class="pulse"></i>':'');
+ $('#pushBtn').title=S.settings.auto_send?'Syncs by itself every minute. Click to sync right now: it sends your changes to GitHub and brings back the cloud results.':'Send your changes to GitHub and bring back the cloud results.';
  const c=CONN;if(c){const n=c.secrets?META3.filter(k=>c.secrets[k]).length:0;
   $('#conn').innerHTML=`<div><i class="dot ${c.connected?'ok':'warn'}"></i>GitHub ${c.connected?'connected':'not connected'}</div><div><i class="dot ${n===3?'ok':'warn'}"></i>Meta credentials ${n}/3</div><div><i class="dot ${S.settings.post_to_instagram?'ok':''}"></i>Instagram ${S.settings.post_to_instagram?'on':'off'}</div><div><i class="dot ${S.settings.post_to_facebook?'ok':''}"></i>Facebook Page ${S.settings.post_to_facebook?'on':'off'}</div><div><i class="dot ${platState('threads')==='ok'?'ok':''}"></i>Threads ${platState('threads')==='ok'?'connected':'not connected'}</div>`}}
 const sig=x=>JSON.stringify([x.queue,x.posted,x.failed,x.settings,x.dirty]);
@@ -405,7 +405,7 @@ const agoSec=s=>s==null?'never':s<5?'just now':s<60?Math.round(s)+' s ago':s<360
 function pipe(steps){return `<div class="pipe">${steps.map(([l,s])=>`<div class="ps ${s}"><i>${s==='done'?ic('check',12):s==='err'?ic('alert',12):s==='active'?ic('refresh',12):''}</i><span>${l}</span></div>`).join('<b class="pl"></b>')}</div>`}
 function drawAct(){const d=actData,el=$('#act');if(!el||!d)return;
  const sy=d.sync,syncing=sy.state==='pending'||sy.state==='syncing';
- const syncLbl=syncing?'Sending...':sy.state==='error'?'Failed':d.dirty?(d.auto_send?'Changes waiting':'Not sent'):'Up to date';
+ const syncLbl=syncing?'Syncing...':sy.state==='error'?'Failed':d.dirty?(d.auto_send?'Changes waiting':'Not sent'):'Up to date';
  const syncCls=syncing?'warn':sy.state==='error'?'':d.dirty?'warn':'ok';
  const ib=d.inbox,missing=ib.roots.filter(r=>!r.exists).length,waiting=ib.roots.reduce((a,r)=>a+r.waiting,0);
  const rn=d.runs||{},runOk=rn.last_age_min!=null&&rn.ok!==false;
@@ -413,7 +413,7 @@ function drawAct(){const d=actData,el=$('#act');if(!el||!d)return;
  const cards=`<section class="stats">
   ${card('pulse','Running',`Looked at the Inbox ${agoSec(ib.scan_age)}`,ib.enabled&&ib.scan_age!=null&&ib.scan_age<30?'ok':'warn')}
   ${card('folder',`${ib.roots.length} folder${ib.roots.length>1?'s':''} watched`,missing?`${missing} folder missing`:`${waiting} file${waiting===1?'':'s'} waiting`,missing?'bad':'ok')}
-  ${card('upload',syncLbl,sy.last?`Last send ${agoSec((new Date(d.now)-new Date(sy.last))/1000)}`+(d.unsynced?` / ${d.unsynced} post${d.unsynced>1?'s':''} not on GitHub`:''):(d.unsynced?`${d.unsynced} not on GitHub yet`:'Nothing to send'),sy.state==='error'?'bad':syncCls)}
+  ${card('upload',syncLbl,(sy.pulled?`Checked GitHub ${agoSec((new Date(d.now)-new Date(sy.pulled))/1000)}`:'Checking GitHub...')+(d.unsynced?` / ${d.unsynced} post${d.unsynced>1?'s':''} not on GitHub`:''),sy.state==='error'?'bad':syncCls)}
   ${card('refresh',rn.last_age_min==null?'No info':`Last run ${agoSec(rn.last_age_min*60)}`,rn.hour!=null?`${rn.hour} cloud runs in the last hour`:'Could not read',rn.last_age_min==null?'warn':runOk?'ok':'bad')}</section>`;
  const rows=[];
  ib.items.forEach(i=>rows.push(`<div class="arow ${i.status==='error'?'bad':''}"><div class="nm"><b>${esc(i.name)}</b><span>${esc(i.info)} / from Inbox</span></div>${pipe([
@@ -684,9 +684,9 @@ async function usePage(id){const r=await api('/api/meta_use',{page_id:id});$('#a
  if(r.ok){$('#a_t').value='';$('#a_s').value='';githubCard();refreshConn().then(()=>{shell();connCard();checkConn()})}}
 
 /* ---------- send to GitHub ---------- */
-$('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Sending...</span>';
+$('#pushBtn').onclick=async()=>{const b=$('#pushBtn');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Syncing...</span>';
  try{const r=await api('/api/push',{});const d=$('#dlg');
-  d.innerHTML=`<h3>${ic(r.ok?'check':'alert',22)}<span>${r.ok?'Sent to GitHub':'Could not send'}</span></h3><p class="muted" style="margin:0 0 10px">${r.ok?'Your posts are on GitHub and will publish at their scheduled time.':'Something went wrong. Details below.'}</p><pre>${esc(r.output)}</pre><div class="dact"><button class="btn" onclick="$('#dlg').close()">Close</button></div>`;d.showModal()}
+if(r.ok){toast('Synced with GitHub. Your posts are up to date and the cloud results are here.')}else{d.innerHTML=`<h3>${ic('alert',22)}<span>Could not sync</span></h3><p class="muted" style="margin:0 0 10px">Something went wrong. It will try again by itself. Details below.</p><pre>${esc(r.output)}</pre><div class="dact"><button class="btn" onclick="$('#dlg').close()">Close</button></div>`;d.showModal()}}
  catch(e){toast(e.message,'err')}
  b.disabled=false;await load(true)};
 if(TITLES[location.hash.slice(1)])tab=location.hash.slice(1);if(location.hash==='#light')applyTheme('light');
