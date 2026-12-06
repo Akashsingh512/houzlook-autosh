@@ -642,6 +642,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, (BASE / "ui.html").read_bytes(), "text/html; charset=utf-8")
             if u.path == "/guide.js":
                 return self.send(200, (BASE / "guide.js").read_bytes(), "application/javascript; charset=utf-8")
+            if u.path in ("/assets/logo-icon.png", "/assets/favicon.png"):
+                return self.send(200, (BASE / u.path.lstrip("/")).read_bytes(), "image/png")
             if u.path == "/api/state":
                 return self.send(200, state())
             if u.path == "/api/github":

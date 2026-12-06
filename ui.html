@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Auto Poster</title>
+<title>Postify</title>
+<link rel="icon" type="image/png" href="/assets/favicon.png">
 <style>
 :root{--bg:#0a0c10;--surface:#11141b;--raised:#171b24;--line:#232836;--line2:#2f3648;--tx:#eaedf5;--mut:#8b93a7;--dim:#5d6578;
 --acc:#6d8bff;--acc2:#9a76ff;--ok:#35c98b;--warn:#f2b441;--bad:#f2636f;--shadow:0 10px 30px rgba(0,0,0,.35);--ring:rgba(109,139,255,.35)}
@@ -15,7 +16,7 @@ a{color:var(--acc)}
 /* sidebar */
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px;padding:20px 16px;border-right:1px solid var(--line);background:var(--surface)}
 .brand{display:flex;align-items:center;gap:11px;padding:2px 6px}
-.logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 6px 16px var(--ring)}
+.logo{width:38px;height:38px;border-radius:11px;box-shadow:0 6px 16px var(--ring);overflow:hidden}.logo img{display:block;width:100%;height:100%}
 .brand b{display:block;font-size:15px;letter-spacing:.2px}.brand small{color:var(--mut);font-size:12px}
 nav{display:flex;flex-direction:column;gap:3px}
 nav button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 11px;border:0;border-radius:10px;background:none;color:var(--mut);cursor:pointer;text-align:left;transition:background .15s,color .15s}
@@ -203,7 +204,7 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 </style></head><body>
 <div class="app">
  <aside class="side">
-  <div class="brand"><div class="logo" id="logo"></div><div><b>Auto Poster</b><small>Instagram and Facebook</small></div></div>
+  <div class="brand"><div class="logo" id="logo"><img src="/assets/logo-icon.png" alt="Postify"></div><div><b>Postify</b><small>Instagram and Facebook</small></div></div>
   <button class="btn wide" id="newBtn"></button>
   <nav id="nav"></nav>
   <div class="side-foot">
@@ -292,7 +293,7 @@ const NAV=[['schedule','Schedule','list'],['calendar','Calendar','calendar'],['p
 const TITLES={schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
  posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
 function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('theme',t);$('#themeBtn').innerHTML=(t==='dark'?ic('sun',17)+'<span>Light mode</span>':ic('moon',17)+'<span>Dark mode</span>')}
-$('#logo').innerHTML=ic('logo',20);$('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
+$('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
 $('#themeBtn').onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme(localStorage.getItem('theme')||'dark');
 $('#conn').onclick=()=>go('guide');
 function shell(){
