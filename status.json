@@ -1,0 +1,20 @@
+{
+  "checked_at": "2026-12-06 16:12",
+  "ok": true,
+  "problems": [],
+  "token": {
+    "preview": "EAA7ZA******************",
+    "type": "PAGE",
+    "valid": true,
+    "expires": "never",
+    "missing_scopes": []
+  },
+  "page": {
+    "id": "2092***********",
+    "name": "Houzlook"
+  },
+  "instagram": {
+    "id": "17841************",
+    "username": "houzlook"
+  }
+}
