@@ -102,7 +102,7 @@ const GUIDE = () => [
   <ol>
    <li><b>New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
    <li>Wait for <b>Synced with GitHub</b> in the top bar. Sending is automatic, and it is what lets the cloud publisher see your post.</li>
-   <li>Open <b>Activity</b> to watch uploads and syncing live: each post moves through Found, Caption, Scheduled, On GitHub and Published, and the log explains any problem.</li>
+   <li>Open <b>Activity</b> to watch uploads and syncing live: each post moves through Found, Caption, Scheduled, On GitHub and Published, and the log explains any problem. On that page you can also add more folders to watch (Browse, or paste a path).</li>
    <li>Watch <b>Schedule</b> and <b>Calendar</b> for what is coming. Click any post to open it: you can change the time and caption, or delete it (changes are sent to GitHub automatically). The top bar tells you when something is still waiting to send.</li>
   </ol>
   <table class="gt"><tr><th>You add</th><th>It posts as</th></tr>

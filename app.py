@@ -690,9 +690,10 @@ def _same(x, y):
 
 
 def watch_add(raw):
-    p = Path(str(raw).strip().strip('"'))
-    if not str(p).strip():
+    text = str(raw).strip().strip('"').strip()
+    if not text:
         raise ValueError("Type or choose a folder first.")
+    p = Path(text)
     if not p.is_dir():
         raise ValueError("That folder does not exist. Check the path.")
     rp, rb = p.resolve(), BASE.resolve()
