@@ -199,6 +199,7 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 .ist{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px}.ist.waiting{background:rgba(242,180,65,.15);color:var(--warn)}.ist.ready,.ist.processing{background:rgba(109,139,255,.15);color:var(--acc)}.ist.error{background:rgba(242,99,111,.14);color:var(--bad)}
 .recent{margin-top:12px;color:var(--mut);font-size:13px}
 .kvrow{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline}.kvrow:last-of-type{border-bottom:0}.kvrow span:first-child{width:120px;color:var(--mut);flex:none}.kvrow b{font-weight:600}.mono{font-family:Consolas,monospace;color:var(--mut);font-size:12.5px}
+.chip.dis{opacity:.6}.pchip small{color:var(--dim);margin-left:4px}
 </style></head><body>
 <div class="app">
  <aside class="side">
@@ -261,6 +262,12 @@ const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const isoLocal=d=>`${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 let S=null,t0=0,tab='schedule',CONN=null;
+const PLATS=[['instagram','Instagram'],['facebook','Facebook'],['threads','Threads'],['linkedin','LinkedIn'],['youtube','YouTube']];
+const META3=['META_ACCESS_TOKEN','IG_USER_ID','FB_PAGE_ID'];
+function platState(k){const s=(CONN&&CONN.secrets)||{};
+ if(k==='instagram'||k==='facebook')return META3.every(n=>s[n])?'ok':'off';
+ if(k==='threads')return s.THREADS_ACCESS_TOKEN&&s.THREADS_USER_ID?'ok':'off';
+ return 'wait'}
 const nowMs=()=>new Date(S.now).getTime()+(performance.now()-t0);
 const fmtT=iso=>iso?new Date(iso).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
 const timeOnly=iso=>new Date(iso).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
@@ -302,8 +309,8 @@ function shell(){
  const needs=S.dirty||sy.state==='error';
  $('#pushBtn').className='btn'+(needs?'':' sec');$('#pushBtn').innerHTML=ic('upload',17)+'<span>Send now</span>'+(S.dirty&&!S.settings.auto_send?'<i class="pulse"></i>':'');
  $('#pushBtn').title=S.settings.auto_send?'Changes are sent automatically. Click to send right now.':'Send your changes to GitHub.';
- const c=CONN;if(c){const n=c.secrets?Object.values(c.secrets).filter(Boolean).length:0;
-  $('#conn').innerHTML=`<div><i class="dot ${c.connected?'ok':'warn'}"></i>GitHub ${c.connected?'connected':'not connected'}</div><div><i class="dot ${n===3?'ok':'warn'}"></i>Meta credentials ${n}/3</div><div><i class="dot ${S.settings.post_to_instagram?'ok':''}"></i>Instagram ${S.settings.post_to_instagram?'on':'off'}</div><div><i class="dot ${S.settings.post_to_facebook?'ok':''}"></i>Facebook Page ${S.settings.post_to_facebook?'on':'off'}</div>`}}
+ const c=CONN;if(c){const n=c.secrets?META3.filter(k=>c.secrets[k]).length:0;
+  $('#conn').innerHTML=`<div><i class="dot ${c.connected?'ok':'warn'}"></i>GitHub ${c.connected?'connected':'not connected'}</div><div><i class="dot ${n===3?'ok':'warn'}"></i>Meta credentials ${n}/3</div><div><i class="dot ${S.settings.post_to_instagram?'ok':''}"></i>Instagram ${S.settings.post_to_instagram?'on':'off'}</div><div><i class="dot ${S.settings.post_to_facebook?'ok':''}"></i>Facebook Page ${S.settings.post_to_facebook?'on':'off'}</div><div><i class="dot ${platState('threads')==='ok'?'ok':''}"></i>Threads ${platState('threads')==='ok'?'connected':'not connected'}</div>`}}
 const sig=x=>JSON.stringify([x.queue,x.posted,x.failed,x.settings,x.dirty]);
 let prevSync='idle',fast=null;
 const isig=x=>JSON.stringify([x.inbox&&x.inbox.items,x.inbox&&x.inbox.recent]);
@@ -382,7 +389,7 @@ function calendar(){const y=calMonth.getFullYear(),m=calMonth.getMonth(),first=n
 window.dayClick=(k,e)=>{if(k<dkey(new Date(nowMs())))return;draft.when=k+'T18:00';go('new')};
 
 /* ---------- composer ---------- */
-let files=[],draft={title:'',when:'',cap:'',tags:''},pvIdx=0,genBusy=false,dragFrom=null;
+let files=[],draft={title:'',when:'',cap:'',tags:'',platforms:null},pvIdx=0,genBusy=false,dragFrom=null;
 const IGMIN=0.8,IGMAX=1.91;
 function defaultWhen(){const d=new Date(nowMs());d.setHours(d.getHours()+1,0,0,0);return isoLocal(d)}
 function chipsHTML(){const n=new Date(nowMs()),hr=new Date(n);hr.setHours(n.getHours()+1,0,0,0);const t6=new Date(n);t6.setHours(18,0,0,0);
@@ -392,12 +399,20 @@ function chipsHTML(){const n=new Date(nowMs()),hr=new Date(n);hr.setHours(n.getH
 window.setWhen=v=>{draft.when=v;$('#when').value=v;$('#chips').innerHTML=chipsHTML();updWhenInfo();updPreview()};
 function updWhenInfo(){const e=$('#whenInfo');if(!e||!draft.when)return;const ms=new Date(draft.when)-nowMs();
  e.innerHTML=ms<0?`${ic('alert',15)}<span>This time has passed. It will go out on the next run.</span>`:`${ic('clock',15)}<span>Publishes ${dayLabel(draft.when).toLowerCase()} at ${timeOnly(draft.when)}, ${countdown(draft.when)}</span>`}
+function platsHTML(){return PLATS.map(([k,l])=>{const st=platState(k),on=(draft.platforms||[]).includes(k)&&st==='ok';
+ return `<button type="button" class="chip pchip ${on?'on':''} ${st!=='ok'?'dis':''}" onclick="togPlat('${k}')">${l}${st==='wait'?'<small>awaiting approval</small>':st==='off'?'<small>not connected</small>':''}</button>`}).join('')}
+window.togPlat=k=>{const st=platState(k);if(st==='wait'){toast(`${PLATS.find(p=>p[0]===k)[1]} is waiting for the platform's approval. It will unlock when that is done.`,'err');return}
+ if(st==='off'){toast('Connect it in Settings first.','err');return}
+ const i=draft.platforms.indexOf(k);i>=0?draft.platforms.splice(i,1):draft.platforms.push(k);$('#plats').innerHTML=platsHTML();platNote()};
+function platNote(){const e=$('#platnote');if(!e)return;e.textContent=(draft.platforms||[]).includes('threads')?'Threads shows the first 500 characters of your caption and one hashtag.':''}
 function newPost(){if(!draft.when)draft.when=defaultWhen();
+ if(!draft.platforms)draft.platforms=(S.settings.default_platforms||['instagram','facebook']).filter(k=>platState(k)==='ok');
  $('#main').innerHTML=`<div class="composer"><div>
   <section class="card"><h3><span class="stepno">1</span>Media</h3><p class="sub">One image is a photo post, 2 to 10 images make a carousel, one video becomes a Reel.</p>
    <div class="drop" id="drop" tabindex="0"><div class="big">${ic('upload',24)}</div><b style="color:var(--tx)">Drop files here, or click to browse</b><br><small>JPG images or MP4/MOV video</small>
    <input type="file" id="fi" multiple accept=".jpg,.jpeg,.png,.mp4,.mov" hidden></div><div class="mgrid" id="mgrid"></div><div class="notes" id="notes"></div></section>
-  <section class="card"><h3><span class="stepno">2</span>When to publish</h3><p class="sub">Times are in ${esc(S.settings.timezone)}.</p>
+  <section class="card"><h3><span class="stepno">2</span>Where and when to publish</h3><p class="sub">Choose the platforms for this post. Times are in ${esc(S.settings.timezone)}.</p>
+   <div class="chips" id="plats">${platsHTML()}</div><div class="muted" id="platnote" style="font-size:12.5px;margin:-4px 0 10px"></div>
    <div class="chips" id="chips">${chipsHTML()}</div><div class="grid2"><div><label for="when">Date and time</label><input type="datetime-local" id="when" value="${draft.when}"></div>
    <div><label for="title">Title (only for you)</label><input id="title" placeholder="living-room-makeover" value="${esc(draft.title)}"></div></div>
    <div class="note" id="whenInfo" style="margin-top:12px"></div></section>
@@ -417,7 +432,7 @@ function newPost(){if(!draft.when)draft.when=defaultWhen();
  $('#title').oninput=e=>draft.title=e.target.value;
  $('#cap').oninput=e=>{draft.cap=e.target.value;updCounts();updPreview()};$('#tags').oninput=e=>{draft.tags=e.target.value;updCounts();updPreview()};
  $('#gen').onclick=()=>autoGen(true);$('#go').onclick=submit;
- updMedia();updCounts();updWhenInfo();updPreview()}
+ updMedia();updCounts();updWhenInfo();updPreview();platNote()}
 function updCounts(){const c=draft.cap.length,t=(draft.tags.match(/#\w+/g)||[]).length;
  $('#capc').textContent=`${c} / 2200`;$('#capc').classList.toggle('over',c>2200);$('#tagc').textContent=`${t} / 30 hashtags`;$('#tagc').classList.toggle('over',t>30)}
 function add(fl){const first=!files.length;
@@ -461,14 +476,15 @@ async function submit(){const a=analyse(),m=$('#msg');m.textContent='';
  if(!files.length){m.innerHTML='<span style="color:var(--bad)">Add at least one image or a video.</span>';return}
  if(a.errs.length){m.innerHTML='<span style="color:var(--bad)">Fix the red items above first.</span>';return}
  if(!draft.when){m.innerHTML='<span style="color:var(--bad)">Pick a date and time.</span>';return}
+ if(!draft.platforms.length){m.innerHTML='<span style="color:var(--bad)">Choose at least one platform.</span>';return}
  if(new Date(draft.when)<nowMs()&&!await ask('This time has passed','The post will go out on the next run instead. Continue?','Schedule anyway'))return;
  if(!draft.cap.trim()&&!await ask('No caption','This post has no caption. Only your hashtags will be published. Continue?','Schedule anyway'))return;
  const b=$('#go');b.disabled=true;b.innerHTML=ic('refresh',17)+'<span>Saving...</span>';
- try{const r=await api('/api/create',{title:draft.title||'post',when:draft.when,caption:draft.cap,hashtags:draft.tags});
+ try{const r=await api('/api/create',{title:draft.title||'post',when:draft.when,caption:draft.cap,hashtags:draft.tags,platforms:draft.platforms});
   for(const[i,f]of files.entries()){const ext=f.file.name.slice(f.file.name.lastIndexOf('.')).toLowerCase();
    const res=await fetch(`/api/upload?name=${encodeURIComponent(r.name)}&file=${encodeURIComponent(pad(i+1)+ext)}`,{method:'POST',body:f.file});if(!res.ok)throw new Error((await res.json()).error)}
   await api('/api/finish',{name:r.name});
-  files=[];draft={title:'',when:'',cap:'',tags:''};tab='schedule';history.replaceState(null,'','#schedule');await load(true);
+  files=[];draft={title:'',when:'',cap:'',tags:'',platforms:null};tab='schedule';history.replaceState(null,'','#schedule');await load(true);
   afterChange('Post scheduled.')}
  catch(e){m.innerHTML=`<span style="color:var(--bad)">${esc(e.message)}</span>`;b.disabled=false;b.innerHTML=ic('calendar',17)+'<span>Schedule post</span>'}}
 function frameOf(o){return new Promise(res=>{const el=document.createElement(o.kind==='vid'?'video':'img');
@@ -497,6 +513,7 @@ function drawer(){const it=cur.it,all=[...it.images.map(f=>['i',f]),...it.videos
  else media=`<div class="viewer">${cc[0]==='v'?`<video controls src="${fileUrl(it,cc[1])}"></video>`:`<img src="${fileUrl(it,cc[1])}" alt="">`}${all.length>1?`<button class="nav l" onclick="cur.i=(cur.i-1+${all.length})%${all.length};drawer()" aria-label="Previous">${ic('left',16)}</button><button class="nav r" onclick="cur.i=(cur.i+1)%${all.length};drawer()" aria-label="Next">${ic('right',16)}</button>`:''}</div>`+(all.length>1?`<div class="dots">${all.map((_,i)=>`<i class="${i===cur.i?'on':''}"></i>`).join('')}</div>`:'');
  $('#drawer').innerHTML=`<div class="dh"><h3>${esc(it.title)}</h3>${pill(st)}<button class="iconbtn" onclick="closeDrawer()" aria-label="Close">${ic('x',16)}</button></div>
  <div class="db">${media}<div class="kv"><span class="badge">${ic(KI[it.kind],14)}${KL[it.kind]}</span><span class="badge">${ic('clock',14)}${fmtT(it.when)}</span>${edit?`<span class="badge" data-cd="${it.when}">${countdown(it.when)}</span>`:''}</div>
+ <div class="kv">${(it.platforms||[]).map(p=>`<span class="badge" style="${it.done&&it.done[p]?'color:var(--ok)':''}">${(PLATS.find(x=>x[0]===p)||[0,p])[1]}${it.done&&it.done[p]?' / posted':''}</span>`).join('')}</div>
  ${it.error?`<div class="errbox">${esc(it.error)}</div>`:''}
  ${edit?`<label for="d_w">Date and time</label><input type="datetime-local" id="d_w" value="${it.when}">
   <div class="fh"><label for="d_c">Caption</label><span class="grow"></span><span class="cnt" id="d_cc"></span></div><textarea id="d_c">${esc(it.caption)}</textarea>
@@ -526,6 +543,12 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label class="sw"><input type="checkbox" id="s_as" ${s.auto_send?'checked':''}><span></span>Send to GitHub automatically after every change</label>
   <div class="grid2"><div><label for="s_tz">Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label for="s_gr">Skip posts later than (minutes)</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
   <label for="s_repo">GitHub repository (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo"></section>
+ <section class="card"><h3>Platforms</h3><p class="sub">Where posts can go. Tick the ones that should be on by default. Each post can still change them.</p>
+  ${PLATS.map(([k,l])=>{const st=platState(k);return `<div class="kvrow" style="align-items:center"><span>${l}</span><span style="flex:1">${st==='ok'?'<span class="pill p-posted">Connected</span>':st==='wait'?'<span class="pill p-due">Awaiting approval</span>':'<span class="pill p-failed">Not connected</span>'}</span>${st==='ok'?`<label class="sw" style="margin:0"><input type="checkbox" class="defp" value="${k}" ${(s.default_platforms||[]).includes(k)?'checked':''}><span></span>On by default</label>`:''}</div>`}).join('')}</section>
+ <section class="card"><h3>Connect Threads</h3><p class="sub">Add the Threads permission to your Meta app, then paste the token here. It is checked with Threads, then stored as an encrypted GitHub secret.</p>
+  <label for="t_t">Threads access token</label><input type="password" id="t_t" autocomplete="off" placeholder="Paste token">
+  <div class="grid2"><div><label for="t_a">App secret (makes the token last 60 days)</label><input type="password" id="t_a" autocomplete="off"></div><div><label for="t_i">Threads user ID (optional, found automatically)</label><input id="t_i"></div></div>
+  <div id="t_msg"></div><p><button class="btn" id="t_s">Verify and save</button></p></section>
  <section class="card"><h3>Inbox folder</h3><p class="sub">Put files in a folder and they are scheduled by themselves.</p>
   <label class="sw"><input type="checkbox" id="s_ib" ${s.inbox_enabled?'checked':''}><span></span>Auto-schedule files dropped in the Inbox folder</label>
   <label for="s_sl">Daily posting times (24-hour, comma separated). New files take the next free time.</label><input id="s_sl" value="${esc((s.auto_slots||[]).join(', '))}" placeholder="09:00, 13:00, 18:00">
@@ -544,8 +567,8 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label for="m_t">Access token (never-expiring Page or System User token)</label><input type="password" id="m_t" autocomplete="off" placeholder="Paste token">
   <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
   <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
- githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
- $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
+ githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#a_b').onclick=findPages;
+ $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,default_platforms:[...document.querySelectorAll('.defp:checked')].map(e=>e.value),inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
  try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
  const tick=ok=>ok?'<b style="color:var(--ok)">saved</b>':'<b style="color:var(--warn)">not set</b>';
@@ -560,12 +583,13 @@ async function githubCard(){const el=$('#gh');if(!el)return;let g;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ago=s=>{if(!s)return '';const m=Math.round((nowMs()-new Date(s.replace(' ','T')))/6e4);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
 async function connCard(){const el=$('#meta');if(!el)return;let r={status:null};try{r=await api('/api/connection')}catch(e){}
- const st=r.status,sec=(CONN&&CONN.secrets)||{},n=Object.values(sec).filter(Boolean).length;
+ const st=r.status,sec=(CONN&&CONN.secrets)||{},n=META3.filter(k=>sec[k]).length;
  const head=`<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h3>Meta credentials</h3><p class="sub" style="margin-bottom:8px">Stored as encrypted GitHub secrets. Only the first characters are shown here.</p></div>${st?`<span class="pill ${st.ok?'p-posted':'p-failed'}">${st.ok?'Healthy':'Needs attention'}</span>`:`<span class="pill p-due">Not checked</span>`}</div>`;
  if(!st){el.innerHTML=head+`<div class="kv"><span class="badge">${n} of 3 secrets saved</span></div><p class="muted">Run a check to see which Page and Instagram account are connected.</p><button class="btn sec" id="chk" onclick="checkConn()">${ic('refresh',16)}<span>Check connection</span></button>`;return}
  const t=st.token||{},pg=st.page||{},ig=st.instagram||{};
  el.innerHTML=head+`<div class="kvrow"><span>Facebook Page</span><span><b>${esc(pg.name||'Not found')}</b> <span class="mono">${esc(pg.id||'')}</span></span></div>
   <div class="kvrow"><span>Instagram</span><span><b>${ig.username?'@'+esc(ig.username):'Not found'}</b> <span class="mono">${esc(ig.id||'')}</span></span></div>
+  ${st.threads?`<div class="kvrow"><span>Threads</span><span><b>${st.threads.username?'@'+esc(st.threads.username):'Connected'}</b> <span class="mono">${esc(st.threads.id||'')}</span></span></div>${st.threads.note?`<div class="muted" style="font-size:12.5px;padding:4px 0">${esc(st.threads.note)}</div>`:''}`:''}
   <div class="kvrow"><span>Access token</span><span class="mono">${esc(t.preview||'')}</span></div>
   <div class="kvrow"><span>Token type</span><span>${esc((t.type||'').toLowerCase())}, ${t.expires==='never'?'never expires':'expires '+esc(t.expires)}</span></div>
   <div class="kvrow"><span>Permissions</span><span>${(t.missing_scopes||[]).length?'<b style="color:var(--bad)">Missing: '+esc(t.missing_scopes.join(', '))+'</b>':'All 5 required permissions granted'}</span></div>
@@ -577,6 +601,12 @@ window.checkConn=async()=>{const b=$('#chk');if(b){b.disabled=true;b.innerHTML=i
   for(let i=0;i<30;i++){await sleep(4000);const c=await api('/api/connection?refresh=1');if(c.status&&c.status.checked_at!==before){toast('Connection checked');if(tab==='settings')connCard();return}}
   toast('The check is still running. Try again in a minute.','err')}
  catch(e){toast(e.message,'err')}if(b){b.disabled=false}};
+async function saveThreads(){const b=$('#t_s'),m=$('#t_msg');b.disabled=true;b.textContent='Checking with Threads...';
+ try{const r=await api('/api/threads_save',{token:$('#t_t').value,user_id:$('#t_i').value,app_secret:$('#t_a').value});
+  if(r.ok){toast('Threads connected '+Object.values(r.info||{}).join(''));await refreshConn();shell();settings();checkConn();return}
+  m.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(r.message)}</span></div>`}
+ catch(e){m.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(e.message)}</span></div>`}
+ b.disabled=false;b.textContent='Verify and save'}
 async function saveSecrets(){const b=$('#m_s'),m=$('#m_msg');b.disabled=true;b.textContent='Checking with Meta...';
  const r=await api('/api/secrets',{token:$('#m_t').value,ig_id:$('#m_i').value,fb_id:$('#m_f').value});
  const info=Object.entries(r.info||{}).map(([k,v])=>`${k==='instagram'?'Instagram':'Facebook Page'}: <b>${esc(v)}</b>`).join(' / ');

@@ -17,7 +17,7 @@ VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
             "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
-            "auto_send": True, "inbox_enabled": True, "auto_slots": ["09:00", "13:00", "18:00"],
+            "auto_send": True, "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -50,6 +50,26 @@ def safe_name(n):
     return n
 
 
+def read_meta(folder: Path):
+    f = folder / "post.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except Exception:
+        return {}
+
+
+def write_meta(folder: Path, meta):
+    (folder / "post.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+
+PLATFORMS = ("instagram", "facebook", "threads", "linkedin", "youtube")
+
+
+def clean_platforms(v):
+    v = [x for x in (v or []) if x in PLATFORMS]
+    return v or settings().get("default_platforms", ["instagram", "facebook"])
+
+
 def describe(bucket, folder: Path):
     m = NAME_RE.match(folder.name)
     when = datetime(*map(int, m.groups()[:5])) if m else None
@@ -61,6 +81,9 @@ def describe(bucket, folder: Path):
     d = {"bucket": bucket, "name": folder.name, "when": when.isoformat(timespec="minutes") if when else None,
          "title": m.group(6) if m else folder.name, "kind": kind, "images": imgs, "videos": vids,
          "caption": rd("caption.txt"), "hashtags": rd("hashtags.txt"), "error": rd("error.txt")}
+    meta = read_meta(folder)
+    d["platforms"] = meta.get("platforms") or settings().get("default_platforms", ["instagram", "facebook"])
+    d["done"] = meta.get("done", {})
     if bucket == "queue" and when:
         late = (now_local() - when).total_seconds() / 60
         g = settings()["late_grace_minutes"]
@@ -287,6 +310,7 @@ def process_item(p: Path):
                         dest = stage / f"{i:02d}.png"
                 shutil.copy2(f, dest)
             (stage / "caption.txt").write_text(cap, encoding="utf-8")
+            write_meta(stage, {"platforms": clean_platforms(None)})
             if tags:
                 (stage / "hashtags.txt").write_text(tags, encoding="utf-8")
             stage.rename(q / name)
@@ -404,7 +428,7 @@ def gh(*args, inp=None):
         return 127, "GitHub CLI (gh) is not installed"
 
 
-SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID"]
+SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID"]
 
 
 def github_status():
@@ -491,6 +515,43 @@ def meta_lookup(token, app_secret=""):
         notes.append("No Pages found. In Facebook's permission pop-up, tick your Page and your Instagram account, "
                      "then generate the token again.")
     return {"pages": pages, "notes": notes, "long_lived": long_lived}
+
+
+def threads_save(d):
+    """Check a Threads token with Threads itself, make it long-lasting if an app secret is given, then store it."""
+    repo = settings().get("repo", "")
+    if not (repo and (BASE / ".git").exists()):
+        return False, "Connect GitHub first.", {}
+    token, secret, uid = d.get("token", "").strip(), d.get("app_secret", "").strip(), d.get("user_id", "").strip()
+    if not token:
+        return False, "Paste the Threads access token.", {}
+
+    def get(url, **q):
+        try:
+            return json.loads(urllib.request.urlopen(url + "?" + urllib.parse.urlencode(q), timeout=30).read())
+        except urllib.error.HTTPError as e:
+            raise ValueError(json.loads(e.read()).get("error", {}).get("message", "Threads rejected the request"))
+
+    try:
+        long_lived = False
+        if secret:
+            try:
+                token = get("https://graph.threads.net/access_token", grant_type="th_exchange_token",
+                            client_secret=secret, access_token=token)["access_token"]
+                long_lived = True
+            except ValueError:
+                pass   # already long-lived, or not exchangeable: keep the pasted token
+        me = get("https://graph.threads.net/v1.0/me", fields="id,username", access_token=token)
+    except ValueError as e:
+        return False, f"Threads says: {e}", {}
+    uid = uid or me["id"]
+    for k, v in (("THREADS_ACCESS_TOKEN", token), ("THREADS_USER_ID", uid)):
+        c, o = gh("secret", "set", k, "-R", repo, inp=v)
+        if c:
+            return False, f"Could not save {k}: {o}", {}
+    note = "Saved to GitHub secrets." + (" The token was made long-lasting." if long_lived else
+            " Add your app secret next time to make it last 60 days.")
+    return True, note, {"threads": "@" + me.get("username", "?")}
 
 
 def save_secrets(d):
@@ -610,6 +671,7 @@ class H(BaseHTTPRequestHandler):
                 (f / "caption.txt").write_text(d.get("caption", ""), encoding="utf-8")
                 if d.get("hashtags", "").strip():
                     (f / "hashtags.txt").write_text(d["hashtags"].strip(), encoding="utf-8")
+                write_meta(f, {"platforms": clean_platforms(d.get("platforms"))})
                 return self.send(200, {"name": name})
             if u.path == "/api/upload":  # raw body = one file
                 f = BUCKETS["queue"] / ("_uploading_" + safe_name(q["name"]))
@@ -638,6 +700,10 @@ class H(BaseHTTPRequestHandler):
                     ht.write_text(d["hashtags"].strip(), encoding="utf-8")
                 elif ht.exists():
                     ht.unlink()
+                if "platforms" in d:
+                    meta = read_meta(f)
+                    meta["platforms"] = clean_platforms(d["platforms"])
+                    write_meta(f, meta)
                 when = datetime.fromisoformat(d["when"])
                 m = NAME_RE.match(f.name)
                 new = f.with_name(f"{when:%Y-%m-%d_%H%M}_{m.group(6) if m else 'post'}")
@@ -697,6 +763,9 @@ class H(BaseHTTPRequestHandler):
                 if not LOOKUP[pid]["ig"]:
                     return self.send(200, {"ok": False, "message": "This Page has no Instagram account linked."})
                 ok, msg, info = save_secrets({"token": LOOKUP[pid]["token"], "ig_id": LOOKUP[pid]["ig"], "fb_id": pid})
+                return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path == "/api/threads_save":
+                ok, msg, info = threads_save(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
             if u.path == "/api/secrets":
                 ok, msg, info = save_secrets(self.json_in())

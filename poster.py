@@ -26,6 +26,9 @@ def conf(key, env, default=None):
 TOKEN = conf("access_token", "META_ACCESS_TOKEN")
 IG_ID = conf("instagram_user_id", "IG_USER_ID")
 PAGE_ID = conf("facebook_page_id", "FB_PAGE_ID")
+THREADS_TOKEN = conf("threads_access_token", "THREADS_ACCESS_TOKEN")
+THREADS_ID = conf("threads_user_id", "THREADS_USER_ID")
+TH_GRAPH = CONFIG.get("threads_graph", "https://graph.threads.net/v1.0")
 REPO = conf("repo", "GITHUB_REPOSITORY")            # e.g. youruser/yourrepo
 BRANCH = conf("branch", "GITHUB_REF_NAME", "main")
 TZ = ZoneInfo(CONFIG.get("timezone", "Asia/Kolkata"))
@@ -65,6 +68,25 @@ def load_post(folder: Path):
     if images:
         return "image", images[:1], caption
     raise ValueError("no image/video found in folder")
+
+
+def load_parts(folder: Path):
+    """Caption body and hashtags separately (Threads wants a short text with at most one hashtag)."""
+    rd = lambda n: (folder / n).read_text(encoding="utf-8").strip() if (folder / n).exists() else ""
+    tags = rd("hashtags.txt") or CONFIG.get("default_hashtags", "")
+    return rd("caption.txt"), tags
+
+
+def read_meta(folder: Path):
+    f = folder / "post.json"
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except Exception:
+        return {}
+
+
+def write_meta(folder: Path, meta):
+    (folder / "post.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
 def raw_url(path: Path):
@@ -123,21 +145,84 @@ def post_facebook(kind, urls, caption):
     return gcall("POST", f"{PAGE_ID}/videos", data={"file_url": urls[0], "description": caption})["id"]
 
 
+def th_call(method, path, **kw):
+    params = kw.pop("params", {})
+    params["access_token"] = THREADS_TOKEN
+    r = requests.request(method, f"{TH_GRAPH}/{path}", params=params, timeout=120, **kw)
+    j = r.json()
+    if r.status_code >= 400 or "error" in j:
+        raise RuntimeError(f"Threads API error on {path}: {j.get('error', j)}")
+    return j
+
+
+def th_wait(cid, tries=60):
+    for _ in range(tries):
+        s = th_call("GET", cid, params={"fields": "status,error_message"})
+        if s.get("status") == "FINISHED":
+            return
+        if s.get("status") in ("ERROR", "EXPIRED"):
+            raise RuntimeError(f"Threads processing failed: {s}")
+        time.sleep(4)
+    raise RuntimeError("Threads processing timed out")
+
+
+def threads_text(body, tags, limit=500):
+    first_tag = (re.findall(r"#\w+", tags) or [""])[0]
+    text = (body + ("\n\n" + first_tag if first_tag else "")).strip()
+    if len(text) > limit:
+        text = text[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
+    return text
+
+
+def post_threads(kind, urls, body, tags):
+    text = threads_text(body, tags)
+    uid = THREADS_ID
+    if kind == "image":
+        cid = th_call("POST", f"{uid}/threads", data={"media_type": "IMAGE", "image_url": urls[0], "text": text})["id"]
+    elif kind == "carousel":
+        kids = []
+        for u in urls:
+            k = th_call("POST", f"{uid}/threads", data={"media_type": "IMAGE", "image_url": u, "is_carousel_item": "true"})["id"]
+            th_wait(k)
+            kids.append(k)
+        cid = th_call("POST", f"{uid}/threads", data={"media_type": "CAROUSEL", "children": ",".join(kids), "text": text})["id"]
+    else:
+        cid = th_call("POST", f"{uid}/threads", data={"media_type": "VIDEO", "video_url": urls[0], "text": text})["id"]
+    th_wait(cid)
+    return th_call("POST", f"{uid}/threads_publish", data={"creation_id": cid})["id"]
+
+
 def publish(folder: Path, dry=False):
     kind, media, caption = load_post(folder)
-    log.info("POST %s | %s | %d file(s)", folder.name, kind, len(media))
+    meta = read_meta(folder)
+    plats = meta.get("platforms") or [n for n, on in (("instagram", POST_IG), ("facebook", POST_FB)) if on]
+    done = dict(meta.get("done", {}))
+    todo = [x for x in plats if x not in done]
+    log.info("POST %s | %s | %d file(s) | to: %s | already done: %s", folder.name, kind, len(media), todo, list(done))
     if dry:
         return
     urls = [raw_url(p) for p in media]
-    for u in urls:  # make sure Meta will be able to fetch it
+    for u in urls:  # make sure the platforms will be able to fetch it
         if requests.head(u, timeout=30, allow_redirects=True).status_code != 200:
             raise RuntimeError(f"Media not public yet: {u} (is the repo public and pushed?)")
-    results = {}
-    if POST_IG:
-        results["instagram"] = post_instagram(kind, urls, caption)
-    if POST_FB:
-        results["facebook"] = post_facebook(kind, urls, caption)
-    log.info("DONE %s -> %s", folder.name, results)
+    errors = []
+    for name in todo:  # one platform failing never blocks the others
+        try:
+            if name == "instagram":
+                done[name] = post_instagram(kind, urls, caption)
+            elif name == "facebook":
+                done[name] = post_facebook(kind, urls, caption)
+            elif name == "threads":
+                done[name] = post_threads(kind, urls, *load_parts(folder))
+            else:
+                raise RuntimeError("this platform is not set up yet")
+        except Exception as e:
+            errors.append(f"{name}: {e}")
+            log.error("PLATFORM FAILED %s %s: %s", folder.name, name, e)
+        write_meta(folder, {**meta, "platforms": plats, "done": done})  # remember what already went out
+    if errors:
+        raise RuntimeError(" | ".join(errors) + (f"   (already posted to: {', '.join(done)})" if done else ""))
+    log.info("DONE %s -> %s", folder.name, done)
 
 
 def finish(folder: Path, dest: Path):
@@ -186,12 +271,53 @@ def verify():
             st["problems"].append("The token cannot see the Instagram account.")
         if exp and exp - time.time() < 7 * 86400:
             st["problems"].append("The token expires soon. Replace it with a never-expiring token.")
+        if THREADS_TOKEN and THREADS_ID:
+            try:
+                me = th_call("GET", "me", params={"fields": "id,username"})
+                st["threads"] = {"id": mask(THREADS_ID, 4), "username": me.get("username"),
+                                 "refreshed_at": _prev_status().get("threads", {}).get("refreshed_at")}
+                _maybe_refresh_threads(st)
+            except Exception as e:
+                st["problems"].append(f"Threads: {e}")
         st["ok"] = not st["problems"]
     except Exception as e:
         st["problems"].append(f"Could not reach Meta: {e}")
     STATUS_FILE.write_text(json.dumps(st, indent=2), encoding="utf-8")
     log.info("VERIFY ok=%s problems=%s", st["ok"], st["problems"])
     return st
+
+
+def _prev_status():
+    try:
+        return json.loads(STATUS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _maybe_refresh_threads(st):
+    """Threads tokens last 60 days. If a repo-secrets token is available, renew it every ~10 days."""
+    admin = os.environ.get("GH_ADMIN_TOKEN")
+    th = st["threads"]
+    th["auto_refresh"] = bool(admin)
+    if not admin:
+        th["note"] = "Add the GH_ADMIN_TOKEN secret so this token renews itself. Otherwise it expires after 60 days."
+        return
+    last = th.get("refreshed_at")
+    if last and (datetime.now(TZ).replace(tzinfo=None) - datetime.strptime(last, "%Y-%m-%d")).days < 10:
+        return
+    r = requests.get("https://graph.threads.net/refresh_access_token",
+                     params={"grant_type": "th_refresh_token", "access_token": THREADS_TOKEN}, timeout=30).json()
+    if "access_token" not in r:
+        th["note"] = f"Token refresh failed: {r.get('error', r)}"
+        return
+    import subprocess
+    c = subprocess.run(["gh", "secret", "set", "THREADS_ACCESS_TOKEN", "-R", REPO], input=r["access_token"], text=True,
+                       capture_output=True, env={**os.environ, "GH_TOKEN": admin})
+    if c.returncode == 0:
+        th["refreshed_at"] = datetime.now(TZ).strftime("%Y-%m-%d")
+        th["note"] = "Token renewed automatically."
+    else:
+        th["note"] = "Token refreshed but could not be saved: " + c.stderr[:120]
 
 
 def maybe_verify(max_age_h=12):
