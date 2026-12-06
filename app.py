@@ -121,7 +121,7 @@ def push():
     if not (BASE / ".git").exists():
         return False, "This folder is not connected to GitHub yet. Ask Claude to create the repo."
     log = []
-    for a in (["pull", "--rebase", "--autostash"], ["add", "-A"], ["commit", "-m", "add posts"], ["push"]):
+    for a in (["pull", "--rebase", "--autostash", "origin", "main"], ["add", "-A"], ["commit", "-m", "add posts"], ["push"]):
         c, o = git(*a)
         log.append(f"$ git {' '.join(a)}\n{o}")
         if c and a[0] != "commit":
@@ -646,7 +646,7 @@ def auto_pull():
         return
     _last_pull[0] = time.time()
     with PUSHLOCK:
-        c, o = git("pull", "--rebase", "--autostash", "-q")
+        c, o = git("pull", "--rebase", "--autostash", "-q", "origin", "main")
         if c:
             git("rebase", "--abort")
             log_event("sync", "Could not get updates from GitHub: " + (o.strip().splitlines() or [""])[-1][:140], "error")
@@ -724,7 +724,7 @@ def guide_status():
 def connection(refresh=False):
     if refresh and (BASE / ".git").exists():
         with PUSHLOCK:
-            git("pull", "--rebase", "--autostash", "-q")
+            git("pull", "--rebase", "--autostash", "-q", "origin", "main")
     return {"status": read_status()}
 
 

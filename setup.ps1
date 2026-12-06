@@ -62,7 +62,7 @@ if (-not (Test-Path ".git")) {
     $remote = (& git remote get-url origin 2>$null)
     if ($remote) { Ok "already connected to $remote" } else { & git remote add origin "https://github.com/$Repo.git"; Ok "remote added" }
 }
-& git pull --rebase --autostash -q *> $null
+& git pull --rebase --autostash -q origin main *> $null
 # make config.json point at the same repo
 & python -c "import json,pathlib;p=pathlib.Path('config.json');c=json.loads(p.read_text(encoding='utf-8')) if p.exists() else {};c['repo']='$Repo';p.write_text(json.dumps(c,indent=2),encoding='utf-8')"
 Ok "settings point to $Repo"
