@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-06 16:26",
+  "checked_at": "2026-12-06 17:12",
   "ok": true,
   "problems": [],
   "token": {
@@ -16,5 +16,12 @@
   "instagram": {
     "id": "17841************",
     "username": "houzlook"
+  },
+  "threads": {
+    "id": "4024*************",
+    "username": "houzlook",
+    "refreshed_at": null,
+    "auto_refresh": false,
+    "note": "Add the GH_ADMIN_TOKEN secret so this token renews itself. Otherwise it expires after 60 days."
   }
 }
