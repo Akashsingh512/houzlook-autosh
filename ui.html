@@ -542,6 +542,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label class="sw"><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''}><span></span>Post to Instagram</label>
   <label class="sw"><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''}><span></span>Post to Facebook Page</label>
   <label class="sw"><input type="checkbox" id="s_as" ${s.auto_send?'checked':''}><span></span>Send to GitHub automatically after every change</label>
+  <label class="sw"><input type="checkbox" id="s_at" ${s.auto_trigger!==false?'checked':''}><span></span>Start publishing on time from this PC (works while the dashboard is running)</label>
   <div class="grid2"><div><label for="s_tz">Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label for="s_gr">Skip posts later than (minutes)</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
   <label for="s_repo">GitHub repository (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo"></section>
  <section class="card"><h3>Platforms</h3><p class="sub">Where posts can go. Tick the ones that should be on by default. Each post can still change them.</p>
@@ -569,7 +570,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
   <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
  githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#a_b').onclick=findPages;
- $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,default_platforms:[...document.querySelectorAll('.defp:checked')].map(e=>e.value),inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
+ $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,auto_trigger:$('#s_at').checked,default_platforms:[...document.querySelectorAll('.defp:checked')].map(e=>e.value),inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
  try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
  const tick=ok=>ok?'<b style="color:var(--ok)">saved</b>':'<b style="color:var(--warn)">not set</b>';

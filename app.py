@@ -17,7 +17,7 @@ VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
             "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
-            "auto_send": True, "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
+            "auto_send": True, "auto_trigger": True, "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -377,6 +377,51 @@ def inbox_loop():
         except Exception:
             pass
         time.sleep(5)
+
+
+# ---------------------------------------------------------------- start the cloud publisher on time
+_trig = {}   # post folder name -> (times started, last start)
+
+
+def is_dirty():
+    if not (BASE / ".git").exists():
+        return False
+    c, o = git("status", "--porcelain")
+    return any(re.match(r"^[ MADRCU?]{2} ", l) for l in o.splitlines())
+
+
+def trigger_tick():
+    """GitHub's own timer is slow. While this dashboard runs, start the cloud publisher the moment a post is due."""
+    repo = settings().get("repo", "")
+    if not settings().get("auto_trigger", True) or not repo or SYNC["state"] in ("pending", "syncing"):
+        return
+    now, grace = now_local(), settings().get("late_grace_minutes", 120)
+    for f in BUCKETS["queue"].iterdir():
+        m = NAME_RE.match(f.name)
+        if not (m and f.is_dir()):
+            continue
+        late = (now - datetime(*map(int, m.groups()[:5]))).total_seconds() / 60
+        n, last = _trig.get(f.name, (0, 0))
+        if late < 0 or late > grace or n >= 3 or time.time() - last < 240:
+            continue
+        if is_dirty():          # the post must already be on GitHub
+            return
+        c, _ = gh("workflow", "run", "post.yml", "-R", repo)
+        _trig[f.name] = (n + 1, time.time())
+        if c == 0:              # then pull the result so the dashboard shows it
+            t = threading.Timer(100, lambda: connection(True))
+            t.daemon = True
+            t.start()
+        return
+
+
+def trigger_loop():
+    while True:
+        try:
+            trigger_tick()
+        except Exception:
+            pass
+        time.sleep(20)
 
 
 # ---------------------------------------------------------------- start with Windows
@@ -817,6 +862,7 @@ if __name__ == "__main__":
         sys.exit(0)
     print("Dashboard running at http://127.0.0.1:8765   (Ctrl+C to stop)")
     threading.Thread(target=inbox_loop, daemon=True).start()
+    threading.Thread(target=trigger_loop, daemon=True).start()
     if "--background" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
     srv.serve_forever()
