@@ -274,6 +274,8 @@ def verify():
         if THREADS_TOKEN and THREADS_ID:
             try:
                 me = th_call("GET", "me", params={"fields": "id,username"})
+                if str(me.get("id")) != str(THREADS_ID):
+                    st["problems"].append("The saved Threads user ID does not match the token. Save the Threads token again in Settings.")
                 st["threads"] = {"id": mask(THREADS_ID, 4), "username": me.get("username"),
                                  "refreshed_at": _prev_status().get("threads", {}).get("refreshed_at")}
                 _maybe_refresh_threads(st)

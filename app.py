@@ -567,7 +567,7 @@ def threads_save(d):
         me = get("https://graph.threads.net/v1.0/me", fields="id,username", access_token=token)
     except ValueError as e:
         return False, f"Threads says: {e}", {}
-    uid = uid or me["id"]
+    uid = me["id"]   # always the ID Threads reports for this token; a typed-in ID is ignored so it cannot be wrong
     for k, v in (("THREADS_ACCESS_TOKEN", token), ("THREADS_USER_ID", uid)):
         c, o = gh("secret", "set", k, "-R", repo, inp=v)
         if c:
