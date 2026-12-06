@@ -4,7 +4,7 @@ const L = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t || u}</a>
 const CP = (t, label = 'Copy') => `<button class="btn sec cp" data-t="${String(t).replace(/"/g, '&quot;')}">${label}</button>`;
 
 const GUIDE = () => [
- {id:'need', title:'0 · What you need before starting', html:`
+ {id:'need', auto:'ready', title:'0 · What you need before starting', html:`
   <p>Everything below is free. Have these ready:</p>
   <ul>
    <li>A <b>Windows PC</b> (only used to add/schedule posts — posting itself happens in the cloud, the PC can be off).</li>
@@ -16,7 +16,7 @@ const GUIDE = () => [
   </ul>
   <p class="muted">Never share tokens in chats or screenshots. Anyone with the token can post as your Page.</p>`},
 
- {id:'pc', title:'1 · Prepare this PC (one time)', html:`
+ {id:'pc', auto:'pc', title:'1 · Prepare this PC (one time)', html:`
   <ol>
    <li>Install <b>Python 3.10 or newer</b> from ${L('https://www.python.org/downloads/')}. On the first screen tick <b>“Add python.exe to PATH”</b>.</li>
    <li>Install <b>Git</b>: ${L('https://git-scm.com/download/win')} (all defaults are fine).</li>
@@ -38,14 +38,14 @@ const GUIDE = () => [
   <p class="muted"><b>Why is the repo public?</b> Meta downloads your photos/videos from GitHub's public link. Media is deleted from the repo right after it is posted, but until then anyone with the link could see it — don't queue anything confidential far in advance.</p>
   <p class="muted"><b>Where do the secrets live?</b> Token and IDs are stored as encrypted GitHub “Actions secrets” (repo → Settings → Secrets and variables → Actions). Not on this PC, not in any file.</p>`},
 
- {id:'ig', title:'3 · Make Instagram ready (Business/Creator + linked to the Page)', html:`
+ {id:'ig', auto:'ig', title:'3 · Make Instagram ready (Business/Creator + linked to the Page)', html:`
   <ol>
    <li>Instagram app → <b>Settings → Account type and tools → Switch to professional account</b> → choose <b>Business</b> (or Creator). A personal account cannot be posted to by the API.</li>
    <li>Link it to the Facebook Page: on Facebook open the <b>Page → Settings → Linked accounts → Instagram → Connect</b> and log in. (Or Instagram → Settings → Account Center → add the Page.)</li>
    <li>Check: on the Page, <b>Settings → Linked accounts</b> shows your Instagram handle.</li>
   </ol>`},
 
- {id:'bm', title:'4 · Put the Page and Instagram inside your Business Portfolio', html:`
+ {id:'bm', auto:'portfolio', title:'4 · Put the Page and Instagram inside your Business Portfolio', html:`
   <ol>
    <li>Go to ${L('https://business.facebook.com/latest/settings')} and pick your Business Portfolio (top-left).</li>
    <li><b>Accounts → Pages → Add</b>. Choose <b>“Add a Page”</b> (if you own it) and pick the Page. Make sure you (and later the system user) have <b>Full control</b>.</li>
@@ -55,7 +55,7 @@ const GUIDE = () => [
   </ol>
   <p class="muted">In this project: Page ID <code>209263659250965</code> (Houzlook), Instagram ID <code>17841403159248378</code> (@houzlook). New users with the same Page can reuse these.</p>`},
 
- {id:'app', title:'5 · Create the Meta app (or use the existing “app to post”)', html:`
+ {id:'app', auto:'app', title:'5 · Create the Meta app (or use the existing “app to post”)', html:`
   <p>The shared app already exists: <b>app to post</b>, App ID <code>4180203598778868</code>. If you use it, ask its owner to give you a role (App roles → Add people → Admin/Developer) and skip to step 6.</p>
   <p>To make your own:</p>
   <ol>
@@ -67,7 +67,7 @@ const GUIDE = () => [
    <li>Link the app to the Business: business.facebook.com → <b>Settings → Accounts → Apps → Add</b> → your App ID.</li>
   </ol>`},
 
- {id:'sys', title:'6 · Create the System User and the never-expiring token', html:`
+ {id:'sys', auto:'token', title:'6 · Create the System User and the never-expiring token', html:`
   <p>A normal token dies in 1 hour or 60 days. A <b>System User</b> token can be set to <b>Never</b> expire — best for an auto-poster.</p>
   <ol>
    <li>business.facebook.com → <b>Settings → Users → System users → Add</b>. Name it e.g. <code>SocialPoster</code>, role <b>Admin</b>.</li>
@@ -89,7 +89,7 @@ const GUIDE = () => [
   <p class="muted">The dashboard first asks Meta whether the values work; if Meta says no, nothing is saved and you see Meta's error message.<br>
   Using a short-lived token from Graph API Explorer instead? Use “Find my Pages” (Settings) with your <b>App secret</b> (developers.facebook.com → app → Settings → Basic) so it is converted to a long-lasting one.</p>`},
 
- {id:'test', title:'8 · Send a first test post', html:`
+ {id:'test', auto:'posted', title:'8 · Send a first test post', html:`
   <ol>
    <li>Dashboard → <b>New post</b> (top of the left sidebar). Drop one JPG image, give a title, set the time <b>10 minutes from now</b>, write a short caption, click <b>Schedule post</b>.</li>
    <li>It is sent to GitHub by itself a few seconds later. The top bar shows <b>Sending to GitHub...</b> and then <b>Synced with GitHub</b>. (If you turned automatic sending off in Settings, click <b>Send now</b>.)</li>
@@ -98,7 +98,7 @@ const GUIDE = () => [
    <li>If it lands in <b>Failed</b>, open it in the dashboard — the red box shows Meta's reason (see Troubleshooting below).</li>
   </ol>`},
 
- {id:'daily', title:'9 · Daily use: how to schedule posts', html:`
+ {id:'daily', auto:'used', title:'9 · Daily use: how to schedule posts', html:`
   <ol>
    <li><b>New post</b> → drop files → title, date/time (IST), caption, hashtags → <b>Schedule post</b>.</li>
    <li>Wait for <b>Synced with GitHub</b> in the top bar. Sending is automatic, and it is what lets the cloud publisher see your post.</li>
@@ -127,7 +127,7 @@ const GUIDE = () => [
    <li><b>Lateness:</b> if a post is more than your “max lateness” (default 120 min) overdue, it is skipped and moved to Failed rather than posting at a wrong time.</li>
   </ul>`},
 
- {id:'cron', title:'10 · Make timing reliable (optional but recommended): cron-job.org', html:`
+ {id:'cron', auto:'cron', title:'10 · Make timing reliable (optional but recommended): cron-job.org', html:`
   <p>GitHub's own 5-minute timer is sometimes late or skipped on new repos. A free external timer calls the workflow for you.</p>
   <ol>
    <li>On GitHub: <b>profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>. Repository access: <b>only ${REPO()}</b>. Permission: <b>Actions → Read and write</b>. Pick the longest expiry and note the date. Copy the token.</li>
@@ -140,7 +140,36 @@ const GUIDE = () => [
   </ol>
   <p class="muted">Set a calendar reminder before the GitHub token expiry, otherwise the backup timer silently stops.</p>`},
 
- {id:'trouble', title:'11 · Troubleshooting', html:`
+ {id:'threads', auto:'threads', title:'11 · Connect Threads', html:`
+  <p>Threads uses the same Meta app, and there is no approval wait.</p>
+  <ol>
+   <li>Sign in to the <b>Threads</b> app with the Instagram account to create your Threads profile.</li>
+   <li>developers.facebook.com → your app → <b>Use cases → Add use case → Access the Threads API</b>. In <b>Customize</b> turn on <code>threads_basic</code> and <code>threads_content_publish</code>.</li>
+   <li>Add your Threads account as a <b>Threads Tester</b> and accept the invite inside the Threads app (Settings → Account → Website permissions).</li>
+   <li>In the use case, use the <b>User Token Generator</b> and copy the token.</li>
+   <li>Dashboard → <b>Settings → Connect Threads</b> → paste the token and your app secret → <b>Verify and save</b>.</li>
+  </ol>
+  <p class="muted">Threads tokens last 60 days. To renew automatically, save a GitHub fine-grained token (this repo only, permission “Secrets: Read and write”) as the repository secret <code>GH_ADMIN_TOKEN</code>.</p>`},
+
+ {id:'linkedin', auto:'linkedin', title:'12 · LinkedIn company Page (needs LinkedIn approval)', html:`
+  <p>Company-Page posting needs LinkedIn's <b>Community Management API</b>, which LinkedIn reviews by hand (days to weeks), so apply early.</p>
+  <ol>
+   <li>You must be a <b>Super admin</b> of the company Page.</li>
+   <li>linkedin.com/developers/apps → <b>Create app</b> and pick the company Page. Open the verification link as the Page admin and click Verify.</li>
+   <li>App → <b>Products</b> → request <b>Community Management API</b> and describe the use case: scheduling our own marketing content to our own Page, used only by our team.</li>
+   <li>When approved, connect it here. This step is detected automatically once the LinkedIn connection is saved.</li>
+  </ol>`},
+
+ {id:'youtube', auto:'youtube', title:'13 · YouTube (needs Google audit to publish publicly)', html:`
+  <p>New Google API projects can only upload <b>private</b> videos until Google audits them.</p>
+  <ol>
+   <li>console.cloud.google.com → new project → enable <b>YouTube Data API v3</b>.</li>
+   <li><b>OAuth consent screen</b>: External, add your privacy policy link, scope <code>youtube.upload</code>, and your account as a test user. Create a <b>Desktop app</b> OAuth client. Set the app to <b>In production</b> so sign-in does not expire every 7 days.</li>
+   <li>Apply for the audit with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
+   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. This step is detected automatically once the YouTube connection is saved.</li>
+  </ol>`},
+
+ {id:'trouble', ref:true, title:'14 · Troubleshooting', html:`
   <table class="gt">
    <tr><th>Problem</th><th>What it means / fix</th></tr>
    <tr><td>The GitHub card in Settings shows an error or “Loading…”</td><td>The dashboard is an old copy. Close its black window and double-click <b>Open Dashboard.bat</b> again.</td></tr>
@@ -158,7 +187,7 @@ const GUIDE = () => [
    <tr><td>File too large when pushing</td><td>GitHub blocks files over 100 MB. Compress the video.</td></tr>
   </table>`},
 
- {id:'maint', title:'12 · Keeping it running (maintenance)', html:`
+ {id:'maint', ref:true, title:'15 · Keeping it running (maintenance)', html:`
   <ul>
    <li><b>System User token:</b> never expires, but stops working if the system user loses its assets or is deleted. If posts suddenly fail with permission errors, regenerate it (step 6) and save it again (step 7).</li>
    <li><b>GitHub token for cron-job.org:</b> expires on the date you chose — renew before then.</li>
@@ -173,19 +202,47 @@ const gKey = 'guide_done';
 const gDone = () => JSON.parse(localStorage.getItem(gKey) || '{}');
 
 async function renderGuide() {
-  let g = null; try { g = await api('/api/github'); } catch (e) {}
-  const auto = { github: g && g.connected, secrets: g && g.connected && Object.values(g.secrets).every(Boolean) };
+  const get = async p => { try { return await api(p); } catch (e) { return null; } };
+  const [gh, conn, gs] = await Promise.all([get('/api/github'), get('/api/connection'), get('/api/guide_status')]);
+  const st = (conn && conn.status) || null, sec = (gh && gh.secrets) || {};
+  const queue = (S && S.queue) || [], posted = (S && S.posted) || [];
+  const tokenOk = !!(st && st.token && st.token.valid && !(st.token.missing_scopes || []).length);
+  const r = (ok, why) => ({ ok: !!ok, why });
+  const A = {
+    pc: r(gs && gs.git && gs.gh && gs.gh_login, gs && gs.gh_login ? `Git, GitHub CLI and Python found; signed in to GitHub as ${gs.gh_login}` : 'Git or the GitHub CLI is missing or not signed in'),
+    github: r(gh && gh.connected, gh && gh.connected ? `Connected to ${gh.repo}` : 'Not connected yet'),
+    ig: r(st && st.instagram && st.instagram.username, st && st.instagram && st.instagram.username ? `Instagram @${st.instagram.username} is reachable` : 'Instagram account not detected yet'),
+    portfolio: r(st && st.page && st.page.name && st.instagram && st.instagram.username, st && st.page && st.page.name ? `Page “${st.page.name}” and its Instagram account are reachable by the saved token` : 'Page and Instagram not reachable yet'),
+    app: r(tokenOk, tokenOk ? 'A Meta app token is valid with all required permissions' : 'No valid token detected yet'),
+    token: r(tokenOk && st.token.expires === 'never', tokenOk && st.token.expires === 'never' ? `Never-expiring ${(st.token.type || '').toLowerCase()} token is saved` : 'No never-expiring token detected yet'),
+    secrets: r(['META_ACCESS_TOKEN', 'IG_USER_ID', 'FB_PAGE_ID'].every(k => sec[k]), 'Token, Instagram ID and Page ID are saved as GitHub secrets'),
+    posted: r(posted.length > 0, posted.length ? `${posted.length} post(s) published so far` : 'No post published yet'),
+    used: r(queue.length + posted.length > 0, queue.length + posted.length ? `${queue.length} scheduled and ${posted.length} published` : 'Nothing scheduled yet'),
+    cron: r(gs && gs.runs_hour >= 6, gs && gs.runs_hour != null ? `${gs.runs_hour} cloud runs in the last hour (about 12 means the 5-minute timer is reliable)` : 'Could not read the run history'),
+    threads: r(sec.THREADS_ACCESS_TOKEN && sec.THREADS_USER_ID, 'Threads token and user ID are saved'),
+    linkedin: r(sec.LINKEDIN_ACCESS_TOKEN, 'LinkedIn connection is saved'),
+    youtube: r(sec.YOUTUBE_REFRESH_TOKEN, 'YouTube connection is saved'),
+  };
+  A.ready = r(A.github.ok && A.secrets.ok && tokenOk, 'GitHub is connected, credentials are saved and the token is healthy');
   const done = gDone(), steps = GUIDE();
-  const isDone = s => (s.auto ? auto[s.auto] : false) || done[s.id];
-  const n = steps.filter(isDone).length;
+  const sOf = s => s.auto ? A[s.auto] : null;
+  const isDone = s => !s.ref && ((sOf(s) && sOf(s).ok) || done[s.id]);
+  const counted = steps.filter(s => !s.ref), n = counted.filter(isDone).length;
+  const firstOpen = steps.findIndex(s => !s.ref && !isDone(s));
   $('#main').innerHTML = `
-   <div class="card"><b>Setup guide</b> — ${n} of ${steps.length} steps done
-    <div class="prog"><div style="width:${Math.round(n / steps.length * 100)}%"></div></div>
-    <p class="muted" style="margin-bottom:0">Follow the steps in order. Tick a step when finished (steps with a live check turn green by themselves). Click a step to open it.</p></div>` +
-   steps.map((s, i) => `<details class="card gstep" ${!isDone(s) && steps.findIndex(x => !isDone(x)) === i ? 'open' : ''}>
-     <summary><input type="checkbox" ${isDone(s) ? 'checked' : ''} ${s.auto && auto[s.auto] ? 'disabled' : ''} data-gid="${s.id}">
-      <b>${s.title}</b>${s.auto && auto[s.auto] ? ' <span class="badge b-posted">detected automatically</span>' : ''}</summary>
-     <div class="gbody">${s.html}</div></details>`).join('');
+   <div class="card"><b>Setup guide</b> · ${n} of ${counted.length} steps done
+    <div class="prog"><div style="width:${Math.round(n / counted.length * 100)}%"></div></div>
+    <p class="muted" style="margin-bottom:0">Steps are ticked automatically when your setup already satisfies them. Tick the rest yourself. Click a step to open it.</p></div>` +
+   steps.map((s, i) => {
+     const a = sOf(s), auto = a && a.ok;
+     const tag = s.ref ? '<span class="badge">Reference</span>'
+       : auto ? `<span class="badge b-posted">Done, detected</span>`
+       : a ? `<span class="badge">Not detected yet</span>` : '';
+     return `<details class="card gstep" ${i === firstOpen ? 'open' : ''}>
+     <summary>${s.ref ? '' : `<input type="checkbox" ${isDone(s) ? 'checked' : ''} ${auto ? 'disabled' : ''} data-gid="${s.id}">`}
+      <b>${s.title}</b> ${tag}</summary>
+     <div class="gbody">${a ? `<div class="note ${auto ? 'okk' : ''}" style="margin-bottom:12px"><span>${a.why}</span></div>` : ''}${s.html}</div></details>`;
+  }).join('');
   document.querySelectorAll('[data-gid]').forEach(c => c.onclick = e => {
     e.stopPropagation(); const d = gDone(); d[c.dataset.gid] = c.checked; localStorage.setItem(gKey, JSON.stringify(d)); renderGuide();
   });

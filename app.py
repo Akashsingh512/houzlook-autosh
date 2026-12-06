@@ -3,7 +3,7 @@ Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8
 Creates/edits/deletes folders in ./queue, shows posted/failed, pushes to GitHub.
 """
 import base64, io, json, os, re, shutil, subprocess, sys, threading, time, uuid, webbrowser, urllib.request, urllib.parse, urllib.error
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -405,6 +405,29 @@ def read_status():
         return None
 
 
+_GS = {"t": 0, "v": {}}
+
+
+def guide_status():
+    """Facts the setup guide uses to tick steps by itself (cached for 45 s)."""
+    if time.time() - _GS["t"] < 45 and _GS["v"]:
+        return _GS["v"]
+    gs = github_status()
+    v = {"git": bool(shutil.which("git")), "gh": bool(shutil.which("gh")), "gh_login": gs.get("login"), "runs_hour": None}
+    repo = settings().get("repo", "")
+    if repo and gs.get("login"):
+        c, o = gh("run", "list", "-R", repo, "--limit", "20", "--json", "createdAt")
+        if c == 0:
+            try:
+                cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+                v["runs_hour"] = sum(1 for r in json.loads(o)
+                                     if datetime.strptime(r["createdAt"], "%Y-%m-%dT%H:%M:%SZ") >= cutoff)
+            except Exception:
+                pass
+    _GS.update(t=time.time(), v=v)
+    return v
+
+
 def connection(refresh=False):
     if refresh and (BASE / ".git").exists():
         with PUSHLOCK:
@@ -648,6 +671,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, state())
             if u.path == "/api/github":
                 return self.send(200, github_status())
+            if u.path == "/api/guide_status":
+                return self.send(200, guide_status())
             if u.path == "/api/connection":
                 return self.send(200, connection(q.get("refresh") == "1"))
             if u.path == "/file":
