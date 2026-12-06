@@ -201,6 +201,24 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 .recent{margin-top:12px;color:var(--mut);font-size:13px}
 .kvrow{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:baseline}.kvrow:last-of-type{border-bottom:0}.kvrow span:first-child{width:120px;color:var(--mut);flex:none}.kvrow b{font-weight:600}.mono{font-family:Consolas,monospace;color:var(--mut);font-size:12.5px}
 .chip.dis{opacity:.6}.pchip small{color:var(--dim);margin-left:4px}
+.pipe{display:flex;align-items:center;gap:0;flex-wrap:wrap}
+.ps{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim)}
+.ps i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--line2);color:#fff;font-style:normal}
+.ps.done{color:var(--tx)}.ps.done i{background:var(--ok);border-color:var(--ok)}
+.ps.active{color:var(--acc)}.ps.active i{border-color:var(--acc);color:var(--acc)}.ps.active i svg{animation:spin 1s linear infinite}
+.ps.err{color:var(--bad)}.ps.err i{background:var(--bad);border-color:var(--bad)}
+.ps.wait{color:var(--warn)}.ps.wait i{border-color:var(--warn)}
+.pl{width:22px;height:2px;background:var(--line2);margin:0 6px;border-radius:2px}
+.arow{display:grid;grid-template-columns:minmax(160px,1.1fr) 3fr;gap:16px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--raised);margin-bottom:8px}
+.arow .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.arow .nm span{color:var(--mut);font-size:12.5px}
+.arow .why{grid-column:1/-1;font-size:12.5px;color:var(--mut)}.arow.bad .why{color:var(--bad)}
+@media(max-width:900px){.arow{grid-template-columns:1fr}}
+.evl{display:flex;flex-direction:column}
+.ev{display:flex;gap:12px;align-items:baseline;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}.ev:last-child{border-bottom:0}
+.ev .tm{color:var(--dim);font-variant-numeric:tabular-nums;width:68px;flex:none}
+.ev .kd{width:58px;flex:none;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}
+.ev.ok .mg{color:var(--ok)}.ev.error .mg{color:var(--bad)}
+.hb{display:flex;gap:10px;align-items:center}.hb .dot{flex:none}
 </style></head><body>
 <div class="app">
  <aside class="side">
@@ -252,6 +270,7 @@ const IC={
  info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
  refresh:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
  logo:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M8 2v4M16 2v4M3 10h18M9 16l2 2 4-4"/>',
+ pulse:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'};
 const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
@@ -289,8 +308,8 @@ const ask=(title,text,ok='Confirm',danger=false)=>new Promise(res=>{const d=$('#
  d.showModal();$('#ask_n').onclick=()=>{d.close();res(false)};$('#ask_y').onclick=()=>{d.close();res(true)};d.oncancel=()=>res(false)});
 
 /* ---------- shell ---------- */
-const NAV=[['schedule','Schedule','list'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['settings','Settings','sliders'],['guide','Setup guide','book']];
-const TITLES={schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
+const NAV=[['schedule','Schedule','list'],['activity','Activity','pulse'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['settings','Settings','sliders'],['guide','Setup guide','book']];
+const TITLES={activity:['Activity','Uploads, folders, GitHub sync and the cloud publisher, live'],schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
  posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
 function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('theme',t);$('#themeBtn').innerHTML=(t==='dark'?ic('sun',17)+'<span>Light mode</span>':ic('moon',17)+'<span>Dark mode</span>')}
 $('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
@@ -326,7 +345,7 @@ async function load(force){const n=await api('/api/state');const changed=!S||sig
  prevSync=st}
 function afterChange(msg){if(S.settings.auto_send){toast(msg+' Sending to GitHub...');load()}else toast(msg+' Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
 async function refreshConn(){try{CONN=await api('/api/github')}catch(e){CONN={connected:false,secrets:{}}}}
-function render(){shell();$('#main').innerHTML='';({guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings})[tab]()}
+function render(){shell();$('#main').innerHTML='';({activity:activityView,guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings})[tab]()}
 window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scrollTo(0,0);render()};
 
 /* ---------- post cards ---------- */
@@ -376,6 +395,41 @@ function listView(b){const items=S[b];
  $('#main').innerHTML=(b==='posted'?statCards():'')+banner+(items.length?grouped(items):`<div class="empty"><div class="ring">${ic(b==='posted'?'check':'alert',30)}</div><b>${b==='posted'?'Nothing posted yet':'No failed posts'}</b><span>${b==='posted'?'Published posts will appear here.':'Good news. Everything that was due has gone out.'}</span></div>`)}
 setInterval(()=>{document.querySelectorAll('[data-cd]').forEach(e=>e.textContent=countdown(e.dataset.cd));
  if(S){const c=$('#clock span');if(c)c.textContent=new Date(nowMs()).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST'}},15000);
+
+/* ---------- activity (uploads and sync status) ---------- */
+let actData=null,actTimer=null;
+function activityView(){$('#main').innerHTML='<div id="act"><div class="muted">Loading...</div></div>';loadAct();
+ if(actTimer)clearInterval(actTimer);actTimer=setInterval(()=>{if(tab!=='activity'){clearInterval(actTimer);actTimer=null;return}loadAct()},2000)}
+async function loadAct(){try{actData=await api('/api/activity')}catch(e){if($('#act'))$('#act').innerHTML=`<div class="note err">${ic('alert',16)}<span>Could not load: ${esc(e.message)}. The dashboard server may be an old version. Close it and open Open Dashboard.bat again.</span></div>`;return}drawAct()}
+const agoSec=s=>s==null?'never':s<5?'just now':s<60?Math.round(s)+' s ago':s<3600?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago';
+function pipe(steps){return `<div class="pipe">${steps.map(([l,s])=>`<div class="ps ${s}"><i>${s==='done'?ic('check',12):s==='err'?ic('alert',12):s==='active'?ic('refresh',12):''}</i><span>${l}</span></div>`).join('<b class="pl"></b>')}</div>`}
+function drawAct(){const d=actData,el=$('#act');if(!el||!d)return;
+ const sy=d.sync,syncing=sy.state==='pending'||sy.state==='syncing';
+ const syncLbl=syncing?'Sending...':sy.state==='error'?'Failed':d.dirty?(d.auto_send?'Changes waiting':'Not sent'):'Up to date';
+ const syncCls=syncing?'warn':sy.state==='error'?'':d.dirty?'warn':'ok';
+ const ib=d.inbox,missing=ib.roots.filter(r=>!r.exists).length,waiting=ib.roots.reduce((a,r)=>a+r.waiting,0);
+ const rn=d.runs||{},runOk=rn.last_age_min!=null&&rn.ok!==false;
+ const card=(t,main,sub,cls)=>`<div class="stat" style="cursor:default"><div class="ico ${cls==='ok'?'i-ok':cls==='warn'?'i-warn':cls==='bad'?'i-bad':'i-acc'}">${ic(t,22)}</div><div><b style="font-size:19px">${main}</b><span>${sub}</span></div></div>`;
+ const cards=`<section class="stats">
+  ${card('pulse','Running',`Looked at the Inbox ${agoSec(ib.scan_age)}`,ib.enabled&&ib.scan_age!=null&&ib.scan_age<30?'ok':'warn')}
+  ${card('folder',`${ib.roots.length} folder${ib.roots.length>1?'s':''} watched`,missing?`${missing} folder missing`:`${waiting} file${waiting===1?'':'s'} waiting`,missing?'bad':'ok')}
+  ${card('upload',syncLbl,sy.last?`Last send ${agoSec((new Date(d.now)-new Date(sy.last))/1000)}`+(d.unsynced?` / ${d.unsynced} post${d.unsynced>1?'s':''} not on GitHub`:''):(d.unsynced?`${d.unsynced} not on GitHub yet`:'Nothing to send'),sy.state==='error'?'bad':syncCls)}
+  ${card('refresh',rn.last_age_min==null?'No info':`Last run ${agoSec(rn.last_age_min*60)}`,rn.hour!=null?`${rn.hour} cloud runs in the last hour`:'Could not read',rn.last_age_min==null?'warn':runOk?'ok':'bad')}</section>`;
+ const rows=[];
+ ib.items.forEach(i=>rows.push(`<div class="arow ${i.status==='error'?'bad':''}"><div class="nm"><b>${esc(i.name)}</b><span>${esc(i.info)} / from Inbox</span></div>${pipe([
+   ['Found',i.status==='waiting'?'active':'done'],['Caption',i.status==='processing'?'active':i.status==='error'?'err':'wait'],['Scheduled','pend'],['On GitHub','pend'],['Published','pend']])}<div class="why">${esc(i.msg||'')}</div></div>`));
+ d.queue.forEach(q=>{const due=q.status!=='scheduled';
+  rows.push(`<div class="arow"><div class="nm"><b>${esc(q.title)}</b><span>${fmtT(q.when)} / ${(q.platforms||[]).map(p=>(PLATS.find(x=>x[0]===p)||[0,p])[1]).join(', ')}</span></div>${pipe([
+   ['Found','done'],['Caption','done'],['Scheduled','done'],['On GitHub',q.synced?'done':(syncing?'active':'wait')],['Published',due&&q.synced?'active':'pend']])}
+   <div class="why">${q.synced?(due?'On GitHub and due. The cloud publisher is picking it up.':'On GitHub. It publishes at its time.'):(syncing?'Sending to GitHub now.':d.auto_send?'Waiting to be sent to GitHub.':'Not sent yet. Click Send now.')}</div></div>`)});
+ d.failed.forEach(f=>rows.push(`<div class="arow bad"><div class="nm"><b>${esc(f.title)}</b><span>${fmtT(f.when)}</span></div>${pipe([['Found','done'],['Caption','done'],['Scheduled','done'],['On GitHub','done'],['Published','err']])}<div class="why">${esc((f.error||'').slice(0,260))}</div></div>`));
+ d.posted.forEach(p=>rows.push(`<div class="arow"><div class="nm"><b>${esc(p.title)}</b><span>${fmtT(p.when)} / ${Object.keys(p.done||{}).map(k=>(PLATS.find(x=>x[0]===k)||[0,k])[1]).join(', ')||'published'}</span></div>${pipe([['Found','done'],['Caption','done'],['Scheduled','done'],['On GitHub','done'],['Published','done']])}</div>`));
+ const folders=ib.roots.map(r=>`<div class="kvrow" style="align-items:center"><span class="hb" style="width:auto;flex:1"><i class="dot ${r.exists?'ok':'warn'}"></i><span class="mono" style="color:var(--tx)">${esc(r.path)}</span></span><span>${r.exists?(r.waiting?`<b style="color:var(--acc)">${r.waiting} waiting</b>`:'<span class="muted">empty</span>'):'<b style="color:var(--bad)">folder not found</b>'}</span>${r.primary?`<button class="btn sec sm" onclick="openInbox()">${ic('folder',14)}<span>Open</span></button>`:''}</div>`).join('');
+ const ev=d.events.map(e=>`<div class="ev ${e.level}"><span class="tm">${e.t.slice(11,19)}</span><span class="kd">${esc(e.kind)}</span><span class="mg">${esc(e.msg)}</span></div>`).join('')||'<div class="muted" style="padding:10px 0">Nothing yet. Drop a file in the Inbox or schedule a post.</div>';
+ el.innerHTML=cards+(sy.state==='error'?`<div class="note err" style="margin-bottom:14px">${ic('alert',16)}<span>Last send to GitHub failed: ${esc((sy.msg||'').split('\n').filter(Boolean).slice(-1)[0]||'')}</span></div>`:'')+
+  `<section class="card"><h3>Posts in progress</h3><p class="sub">Every post and where it is on its way: found, caption, scheduled, on GitHub, published.</p>${rows.join('')||'<div class="muted">No posts yet. Drop a file in the Inbox.</div>'}</section>
+  <section class="card"><h3>Watched folders</h3><p class="sub">Files dropped here are picked up automatically while the dashboard is running.</p>${folders}</section>
+  <section class="card"><h3>Live log</h3><p class="sub">The latest events, newest first.</p><div class="evl">${ev}</div></section>`}
 
 /* ---------- calendar ---------- */
 let calMonth=new Date();

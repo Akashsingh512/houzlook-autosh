@@ -2,6 +2,7 @@
 Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8765)
 Creates/edits/deletes folders in ./queue, shows posted/failed, pushes to GitHub.
 """
+from collections import deque
 import base64, io, json, os, re, shutil, subprocess, sys, threading, time, uuid, webbrowser, urllib.request, urllib.parse, urllib.error
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -128,6 +129,29 @@ def push():
     return True, "\n".join(log)
 
 
+# ---------------------------------------------------------------- activity log
+EVENTS = deque(maxlen=300)
+EVFILE = BASE / ".activity.jsonl"
+
+
+def log_event(kind, msg, level="info"):
+    e = {"t": now_local().isoformat(timespec="seconds"), "kind": kind, "msg": str(msg)[:300], "level": level}
+    EVENTS.appendleft(e)
+    try:
+        with EVFILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(e) + "\n")
+    except OSError:
+        pass
+
+
+def load_events():
+    try:
+        for line in EVFILE.read_text(encoding="utf-8").splitlines()[-150:]:
+            EVENTS.appendleft(json.loads(line))
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- auto send to GitHub
 PLOCK = threading.Lock()      # guards the debounce timer
 PUSHLOCK = threading.Lock()   # one git operation at a time
@@ -139,12 +163,15 @@ _timer = None
 def run_push():
     with PUSHLOCK:
         SYNC.update(state="syncing", msg="")
+        log_event("sync", "Sending changes to GitHub")
         try:
             ok, out = push()
         except Exception as e:
             ok, out = False, str(e)
         SYNC.update(state="idle" if ok else "error", msg="" if ok else out[-600:],
                     last=datetime.now().isoformat(timespec="seconds"))
+        log_event("sync", "Sent to GitHub" if ok else "Could not send to GitHub: " + out.strip().splitlines()[-1][:160],
+                  "ok" if ok else "error")
         return ok, out
 
 
@@ -441,13 +468,16 @@ def inbox_tick():
         key = str(p)
         live.add(key)
         sg = _sig(p)
-        if key not in _seen or _seen[key][0] != sg:
+        new_item = key not in _seen
+        if new_item or _seen[key][0] != sg:
             _seen[key] = (sg, now)
         files = [f for f in (p.iterdir() if p.is_dir() else [p]) if f.is_file() and f.suffix.lower() in MEDIA]
         info = "video" if any(f.suffix.lower() in VID for f in files) else \
             (f"{len(files)} images (carousel)" if len(files) > 1 else "1 image")
         label = p.name if (p.parent in inbox_roots() or p.parent.name.lower() in STRUCT) else f"{p.parent.name}/{p.name}"
         e = {"name": label, "info": info, "status": "waiting", "msg": "Waiting for the copy to finish"}
+        if new_item:
+            log_event("inbox", f"Found {label} ({info})")
         if now - _seen[key][1] >= 4:
             err = _errs.get(key)
             if err and now < err[1]:
@@ -461,12 +491,15 @@ def inbox_tick():
             _seen.pop(k, None)
             _errs.pop(k, None)
     INBOX_STATUS["items"] = items
+    INBOX_STATUS["last_scan"] = time.time()
     if ready:
         p, e = ready
         e.update(status="processing", msg="Writing the caption and finding a time slot")
+        log_event("inbox", f"Writing the caption and scheduling {e['name']}")
         try:
             name, when = process_item(p)
             items.remove(e)
+            log_event("inbox", f"Scheduled {e['name']} for {when:%d %b, %H:%M}", "ok")
             par = p.parent      # a batch folder that has been fully processed is removed
             if par not in inbox_roots() and par.name.lower() not in STRUCT and par.exists() and not any(f.suffix.lower() in MEDIA for f in par.rglob("*") if f.is_file()):
                 shutil.rmtree(par, ignore_errors=True)
@@ -474,6 +507,7 @@ def inbox_tick():
                                         "at": now_local().isoformat(timespec="minutes")}] + INBOX_STATUS["recent"])[:5]
         except Exception as ex:
             _errs[str(p)] = (str(ex), now + 300)
+            log_event("inbox", f"Could not schedule {e['name']}: {ex}", "error")
             e.update(status="error", msg=str(ex))
 
 
@@ -484,6 +518,7 @@ def inbox_loop():
                 inbox_tick()
             else:
                 INBOX_STATUS["items"] = []
+                INBOX_STATUS["last_scan"] = time.time()
         except Exception:
             pass
         time.sleep(5)
@@ -518,6 +553,8 @@ def trigger_tick():
             return
         c, _ = gh("workflow", "run", "post.yml", "-R", repo)
         _trig[f.name] = (n + 1, time.time())
+        log_event("cloud", f"Started the cloud publisher for {f.name}" if c == 0 else f"Could not start the cloud publisher: {_[:120]}",
+                  "info" if c == 0 else "error")
         if c == 0:              # then pull the result so the dashboard shows it
             t = threading.Timer(100, lambda: connection(True))
             t.daemon = True
@@ -525,10 +562,84 @@ def trigger_tick():
         return
 
 
+_known = {"posted": None, "failed": None}
+
+
+def track_outcomes():
+    """Log a line when a post newly appears as published or failed (after the dashboard pulls the cloud's result)."""
+    for b in ("posted", "failed"):
+        p = BUCKETS[b]
+        if not p.exists():
+            continue
+        cur = {f.name for f in p.iterdir() if f.is_dir() and NAME_RE.match(f.name)}
+        if _known[b] is not None:
+            for n in sorted(cur - _known[b]):
+                if b == "posted":
+                    log_event("cloud", f"Published {n}", "ok")
+                else:
+                    err = (p / n / "error.txt")
+                    log_event("cloud", f"Failed {n}: " + (err.read_text(encoding="utf-8")[:140] if err.exists() else ""), "error")
+        _known[b] = cur
+
+
+_RUNS = {"t": 0, "v": None}
+
+
+def cloud_runs():
+    if time.time() - _RUNS["t"] < 30 and _RUNS["v"] is not None:
+        return _RUNS["v"]
+    v = {"last_age_min": None, "conclusion": None, "hour": None, "ok": None}
+    repo = settings().get("repo", "")
+    if repo:
+        c, o = gh("run", "list", "-R", repo, "--limit", "20", "--json", "createdAt,conclusion,status")
+        if c == 0:
+            try:
+                rs = json.loads(o)
+                utc = datetime.now(timezone.utc).replace(tzinfo=None)
+                ts = [datetime.strptime(r["createdAt"], "%Y-%m-%dT%H:%M:%SZ") for r in rs]
+                if rs:
+                    v["last_age_min"] = round((utc - ts[0]).total_seconds() / 60, 1)
+                    v["conclusion"] = rs[0]["conclusion"] or rs[0]["status"]
+                v["hour"] = sum(1 for t in ts if (utc - t).total_seconds() <= 3600)
+                v["ok"] = all((r["conclusion"] in ("success", None)) for r in rs[:3])
+            except Exception:
+                pass
+    _RUNS.update(t=time.time(), v=v)
+    return v
+
+
+def activity():
+    track_outcomes()
+    unsynced = set()
+    if (BASE / ".git").exists():
+        c, o = git("status", "--porcelain")
+        for l in o.splitlines():
+            m = re.match(r'^..\s+"?queue/([^/"]+)', l)
+            if m:
+                unsynced.add(m.group(1))
+    slim = lambda it: {k: it.get(k) for k in ("name", "title", "when", "kind", "status", "platforms", "done", "error")}
+    q = [dict(slim(describe("queue", f)), synced=f.name not in unsynced)
+         for f in BUCKETS["queue"].iterdir() if f.is_dir() and NAME_RE.match(f.name)]
+    posted = sorted((slim(describe("posted", f)) for f in BUCKETS["posted"].iterdir() if f.is_dir() and NAME_RE.match(f.name)),
+                    key=lambda x: x["when"] or "", reverse=True)[:6]
+    failed = [slim(describe("failed", f)) for f in BUCKETS["failed"].iterdir() if f.is_dir() and NAME_RE.match(f.name)]
+    waiting = {}
+    for p in inbox_candidates():
+        waiting[str(root_of(p))] = waiting.get(str(root_of(p)), 0) + 1
+    roots = [{"path": str(r), "exists": r.exists(), "waiting": waiting.get(str(r), 0), "primary": r == INBOX} for r in inbox_roots()]
+    ls = INBOX_STATUS.get("last_scan")
+    return {"now": now_local().isoformat(timespec="seconds"), "queue": sorted(q, key=lambda x: x["when"] or ""),
+            "posted": posted, "failed": failed, "inbox": {"items": INBOX_STATUS["items"], "roots": roots,
+            "enabled": settings().get("inbox_enabled", True), "scan_age": None if ls is None else round(time.time() - ls, 1)},
+            "sync": dict(SYNC), "unsynced": len(unsynced), "dirty": is_dirty(), "runs": cloud_runs(),
+            "auto_send": settings().get("auto_send", True), "events": list(EVENTS)[:80]}
+
+
 def trigger_loop():
     while True:
         try:
             trigger_tick()
+            track_outcomes()
         except Exception:
             pass
         time.sleep(20)
@@ -826,6 +937,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, state())
             if u.path == "/api/github":
                 return self.send(200, github_status())
+            if u.path == "/api/activity":
+                return self.send(200, activity())
             if u.path == "/api/guide_status":
                 return self.send(200, guide_status())
             if u.path == "/api/connection":
@@ -871,6 +984,7 @@ class H(BaseHTTPRequestHandler):
                     if not any(x.suffix.lower() in MEDIA for x in stage.iterdir()):
                         raise ValueError("No media was uploaded")
                     stage.rename(final)
+                log_event("post", f"Post scheduled from the dashboard: {name}", "ok")
                 schedule_push()
                 return self.send(200, {"name": name})
             if u.path == "/api/update":  # edit caption / hashtags / time
@@ -896,6 +1010,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/delete":
                 d = self.json_in()
                 shutil.rmtree(BUCKETS[d["bucket"]] / safe_name(d["name"]))
+                log_event("post", f"Post deleted: {d['name']}")
                 schedule_push()
                 return self.send(200, {"ok": True})
             if u.path == "/api/retry":  # move a failed post back to the queue at a new time
@@ -974,6 +1089,8 @@ if __name__ == "__main__":
             webbrowser.open("http://127.0.0.1:8765")
         sys.exit(0)
     print("Dashboard running at http://127.0.0.1:8765   (Ctrl+C to stop)")
+    load_events()
+    log_event("app", "Dashboard started")
     threading.Thread(target=inbox_loop, daemon=True).start()
     threading.Thread(target=trigger_loop, daemon=True).start()
     if "--background" not in sys.argv:
