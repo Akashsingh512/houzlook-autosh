@@ -103,15 +103,15 @@ function newPost(){
  <input type="file" id="fi" multiple accept=".jpg,.jpeg,.png,.mp4,.mov" hidden></div><div class="prev" id="prev"></div><div id="kind"></div>
  <div class="grid2"><div><label>Title (for your reference)</label><input id="title" placeholder="living-room-makeover"></div>
  <div><label>Post date & time (${esc(S.settings.timezone)})</label><input type="datetime-local" id="when" value="${v}"></div></div>
- <label>Caption</label><textarea id="cap" placeholder="Write your caption…"></textarea>
+ <label>Caption <button class="btn sec" id="gen" type="button" style="padding:3px 12px;margin-left:8px">✨ Auto-generate caption & hashtags</button> <span id="genst" class="muted"></span></label><textarea id="cap" placeholder="Write your caption… or let ✨ Auto-generate write it from your image"></textarea>
  <label>Hashtags (leave empty to use your defaults)</label><textarea id="tags" style="min-height:60px" placeholder="${esc(S.settings.default_hashtags)}"></textarea>
  <div id="msg"></div><p><button class="btn" id="go">Schedule post</button></p></div>`;
  const drop=$('#drop'),fi=$('#fi');drop.onclick=()=>fi.click();fi.onchange=()=>add(fi.files);
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
- $('#go').onclick=submit;showFiles();
+ $('#go').onclick=submit;$('#gen').onclick=()=>autoGen(true);showFiles();
 }
-function add(fl){files=files.concat([...fl]);showFiles()}
+function add(fl){const first=!files.length;files=files.concat([...fl]);showFiles();if(first&&!$('#cap').value.trim())autoGen(false)}
 function kindOf(){const v=files.filter(f=>/\.(mp4|mov)$/i.test(f.name)),i=files.filter(f=>/\.(jpe?g|png)$/i.test(f.name));
  if(v.length>1)return['err','Only one video per post.'];if(v.length&&i.length)return['err','Mix of video and images is not allowed. Remove one.'];
  if(i.length>10)return['err','A carousel can have at most 10 images.'];if(v.length)return['ok','🎬 This will post as a Reel (Instagram) + video (Facebook).'];
@@ -129,6 +129,22 @@ async function submit(){const[k,t]=kindOf(),m=$('#msg');m.innerHTML='';
   files=[];toast('Scheduled ✔  — now click “Send to GitHub”');tab='schedule';await load()}
  catch(e){m.innerHTML=`<div class="hint err">${esc(e.message)}</div>`;$('#go').disabled=false;$('#go').textContent='Schedule post'}}
 
+function frameOf(file){return new Promise(res=>{const url=URL.createObjectURL(file),isV=/video/.test(file.type),el=document.createElement(isV?'video':'img');
+ const done=()=>{const c=document.createElement('canvas'),w=el.videoWidth||el.naturalWidth,h=el.videoHeight||el.naturalHeight,k=Math.min(1,1024/Math.max(w,h));
+  c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(el,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',.8))};
+ if(isV){el.muted=true;el.preload='auto';el.src=url;el.onloadeddata=()=>{el.currentTime=Math.min(1,(el.duration||1)/2)};el.onseeked=done}else{el.onload=done;el.src=url}
+ el.onerror=()=>res(null)})}
+let genBusy=false;
+async function autoGen(manual){if(genBusy)return;if(!files.length&&!$('#title').value.trim()){toast('Add an image first');return}
+ genBusy=true;const b=$('#gen'),st=$('#genst');b.disabled=true;st.textContent='✨ writing… (10–40 s)';
+ try{const imgs=(await Promise.all(files.slice(0,3).map(frameOf))).filter(Boolean);
+  const r=await api('/api/generate',{images:imgs,hint:$('#title').value});
+  if(!r.ok)throw new Error(r.message);
+  if(manual||!$('#cap').value.trim()){$('#cap').value=r.caption;$('#tags').value=r.hashtags}
+  st.textContent='✔ done — edit if you like'}
+ catch(e){st.innerHTML='<span style="color:var(--bad)">'+esc(e.message)+'</span>'}
+ genBusy=false;b.disabled=false}
+
 window.edit=n=>{const it=S.queue.find(x=>x.name===n);$('#dlg').innerHTML=`<h3>Edit post</h3><label>Date & time</label><input type="datetime-local" id="ew" value="${it.when}">
  <label>Caption</label><textarea id="ec">${esc(it.caption)}</textarea><label>Hashtags</label><textarea id="et" style="min-height:60px">${esc(it.hashtags)}</textarea>
  <p><button class="btn" id="es">Save</button> <button class="btn sec" onclick="$('#dlg').close()">Cancel</button></p>`;$('#dlg').showModal();
@@ -141,6 +157,7 @@ window.retry=n=>{const d=new Date(S.now);d.setMinutes(d.getMinutes()+5);const v=
 function settings(){const s=S.settings;$('#main').innerHTML=`<div class="card"><h3 style="margin-top:0">Settings</h3>
  <div class="grid2"><div><label>Timezone</label><input id="s_tz" value="${esc(s.timezone)}"></div><div><label>Max lateness (minutes) — older posts are skipped</label><input id="s_gr" type="number" value="${s.late_grace_minutes}"></div></div>
  <label>Default hashtags</label><textarea id="s_ht" style="min-height:60px">${esc(s.default_hashtags)}</textarea>
+ <label>Brand note for auto-captions (tone, language, what you sell)</label><textarea id="s_bn" style="min-height:60px">${esc(s.brand_note)}</textarea>
  <label>GitHub repo (user/name)</label><input id="s_repo" value="${esc(s.repo)}" placeholder="youruser/yourrepo">
  <label><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''} style="width:auto"> Post to Instagram</label>
  <label><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''} style="width:auto"> Post to Facebook Page</label>
@@ -159,7 +176,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`<div class="card"><
  <div id="m_msg"></div><p><button class="btn" id="m_s">Verify & save</button></p></div>`;
  githubCard();
  $('#m_s').onclick=saveSecrets;$('#a_b').onclick=findPages;
- $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Saved');load()}}
+ $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Saved');load()}}
 
 
 async function githubCard(){const el=$('#gh');if(!el)return;let g;

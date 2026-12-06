@@ -2,7 +2,7 @@
 Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8765)
 Creates/edits/deletes folders in ./queue, shows posted/failed, pushes to GitHub.
 """
-import json, re, shutil, subprocess, threading, webbrowser, urllib.request, urllib.parse, urllib.error
+import base64, json, os, re, shutil, subprocess, threading, uuid, webbrowser, urllib.request, urllib.parse, urllib.error
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,7 +16,8 @@ IMG = {".jpg", ".jpeg", ".png"}
 VID = {".mp4", ".mov"}
 NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
-            "post_to_instagram": True, "post_to_facebook": True, "repo": ""}
+            "post_to_instagram": True, "post_to_facebook": True, "repo": "",
+            "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
 def settings():
@@ -219,6 +220,45 @@ def save_secrets(d):
     return True, "Saved to GitHub secrets.", info
 
 
+def generate_caption(images_b64, hint=""):
+    """Ask the local Claude Code CLI (already logged in on this PC) to write caption + hashtags from the images."""
+    exe = shutil.which("claude")
+    if not exe:
+        raise ValueError("Claude Code is not installed on this PC, so auto-generate is unavailable.")
+    tmp = BASE / ".tmp"
+    tmp.mkdir(exist_ok=True)
+    paths = []
+    try:
+        for b in images_b64[:3]:
+            p = tmp / f"gen_{uuid.uuid4().hex[:8]}.jpg"
+            p.write_bytes(base64.b64decode(b.split(",")[-1]))
+            paths.append(p)
+        look = ("Look at these image file(s) with the Read tool: " + ", ".join(p.name for p in paths) + ".") if paths \
+            else "There is no image; rely only on the idea below."
+        prompt = (f"You are the social media manager for this brand. {settings().get('brand_note', '')}\n"
+                  f"{look}\nIdea/title from the user: {hint or '(none)'}\n\n"
+                  "Write ONE Instagram/Facebook caption for this post: a strong first line (hook), 2-4 short lines, "
+                  "a clear call to action, light emoji use. Do not invent prices, offers, phone numbers or facts that "
+                  "are not visible in the image or the idea. Then give 15 relevant hashtags (include the brand name hashtag, "
+                  "mix broad and niche). Reply with ONLY a JSON object: "
+                  '{"caption": "...", "hashtags": "#a #b ..."} and nothing else.')
+        # prompt goes via stdin: multi-line arguments get cut off by Windows' .cmd launcher
+        r = subprocess.run([exe, "-p", "--allowedTools", "Read", "--output-format", "text"], input=prompt,
+                           cwd=tmp, capture_output=True, text=True, timeout=180, encoding="utf-8")
+        out = (r.stdout or "").strip()
+        m = re.search(r"\{.*\}", out, re.S)
+        if r.returncode or not m:
+            err = " ".join(l for l in (r.stderr or "").splitlines() if not l.startswith("Warning:")).strip()
+            raise ValueError("Could not generate: " + (err or out)[:300])
+        d = json.loads(m.group(0))
+        return {"caption": d.get("caption", "").strip(), "hashtags": d.get("hashtags", "").strip()}
+    except subprocess.TimeoutExpired:
+        raise ValueError("Generating took too long. Try again.")
+    finally:
+        for p in paths:
+            p.unlink(missing_ok=True)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -309,6 +349,12 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/connect":
                 ok, out = connect_repo(self.json_in().get("repo", "").strip())
                 return self.send(200, {"ok": ok, "output": out})
+            if u.path == "/api/generate":
+                d = self.json_in()
+                try:
+                    return self.send(200, {"ok": True, **generate_caption(d.get("images", []), d.get("hint", ""))})
+                except ValueError as e:
+                    return self.send(200, {"ok": False, "message": str(e)})
             if u.path == "/api/meta_lookup":
                 d = self.json_in()
                 try:
