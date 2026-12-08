@@ -220,6 +220,13 @@ def inbox_roots():
     for p in settings().get("inbox_paths") or []:
         try:
             pp = Path(str(p).strip().strip('"'))
+            if not pp.is_dir() and len(pp.drive) == 2:  # Google Drive can switch drive letter (E:, G:, ...): try the others
+                rest = str(pp)[2:]
+                for L in "GEHFIJKLMNOPQRSTUVWXYZ":
+                    alt = Path(f"{L}:{rest}")
+                    if alt.is_dir():
+                        pp = alt
+                        break
             if str(pp) and pp.is_dir() and pp.resolve() != INBOX.resolve() and pp not in roots:
                 roots.append(pp)
         except Exception:
