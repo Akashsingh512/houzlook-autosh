@@ -932,6 +932,80 @@ def threads_save(d):
     return True, note, {"threads": "@" + me.get("username", "?")}
 
 
+# ---------------------------------------------------------------- LinkedIn / YouTube sign-in (OAuth)
+OAUTH = {}   # state -> pending sign-in; kept in memory only, so client secrets are never written to disk
+OAUTH_CFG = {
+    "linkedin": {"auth": "https://www.linkedin.com/oauth/v2/authorization", "token": "https://www.linkedin.com/oauth/v2/accessToken",
+                 "scope": "w_organization_social r_organization_social"},
+    "youtube": {"auth": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
+                "scope": "https://www.googleapis.com/auth/youtube.upload"},
+}
+
+
+def oauth_redirect(kind):
+    return f"http://127.0.0.1:8765/oauth/{kind}"
+
+
+def oauth_start(d, kind):
+    cid, sec = str(d.get("client_id", "")).strip(), str(d.get("client_secret", "")).strip()
+    if not (cid and sec):
+        raise ValueError("Fill in the Client ID and Client secret first.")
+    if kind == "linkedin" and not str(d.get("org_id", "")).strip():
+        raise ValueError("Fill in the Company Page ID first.")
+    st = uuid.uuid4().hex
+    OAUTH[st] = {"kind": kind, "cid": cid, "sec": sec, "org": str(d.get("org_id", "")).strip(), "at": time.time()}
+    for k in [k for k, v in OAUTH.items() if time.time() - v["at"] > 900]:
+        OAUTH.pop(k, None)
+    c = OAUTH_CFG[kind]
+    p = {"response_type": "code", "client_id": cid, "redirect_uri": oauth_redirect(kind), "scope": c["scope"], "state": st}
+    if kind == "youtube":
+        p.update(access_type="offline", prompt="consent")
+    return c["auth"] + "?" + urllib.parse.urlencode(p)
+
+
+def oauth_finish(kind, q):
+    """Called when the browser returns from LinkedIn/Google. Swap the code for a token and store it as GitHub secrets."""
+    if q.get("error"):
+        return False, q.get("error_description") or q["error"]
+    pend = OAUTH.pop(q.get("state", ""), None)
+    if not pend or pend["kind"] != kind or not q.get("code"):
+        return False, "This sign-in link has expired. Start again from Settings."
+    body = urllib.parse.urlencode({"grant_type": "authorization_code", "code": q["code"], "client_id": pend["cid"],
+                                   "client_secret": pend["sec"], "redirect_uri": oauth_redirect(kind)}).encode()
+    try:
+        r = json.loads(urllib.request.urlopen(urllib.request.Request(
+            OAUTH_CFG[kind]["token"], data=body, headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30).read())
+    except urllib.error.HTTPError as e:
+        try:
+            j = json.loads(e.read())
+            return False, j.get("error_description") or str(j.get("error") or j)
+        except Exception:
+            return False, f"Sign-in was refused ({e.code})."
+    if kind == "linkedin":
+        tok = r.get("access_token")
+        vals = {"LINKEDIN_ACCESS_TOKEN": tok, "LINKEDIN_CLIENT_ID": pend["cid"], "LINKEDIN_CLIENT_SECRET": pend["sec"],
+                "LINKEDIN_ORG_ID": pend["org"].replace("urn:li:organization:", "")}
+        note = f"LinkedIn connected. The sign-in lasts about {int(r.get('expires_in', 5184000)) // 86400} days, then sign in again."
+    else:
+        tok = r.get("refresh_token")
+        if not tok:
+            return False, ("Google did not return a refresh token. Remove the app at myaccount.google.com/permissions "
+                           "and sign in again.")
+        vals = {"YOUTUBE_REFRESH_TOKEN": tok, "YOUTUBE_CLIENT_ID": pend["cid"], "YOUTUBE_CLIENT_SECRET": pend["sec"]}
+        note = "YouTube connected."
+    if not tok:
+        return False, "No token came back."
+    repo = settings().get("repo", "")
+    if not (repo and (BASE / ".git").exists()):
+        return False, "Connect GitHub first."
+    for k, v in vals.items():
+        c, o = gh("secret", "set", k, "-R", repo, inp=v)
+        if c:
+            return False, f"Could not save {k}: {o}"
+    log_event("app", note, "ok")
+    return True, note
+
+
 def save_extra(d, kind):
     """Store LinkedIn / YouTube credentials as encrypted GitHub secrets (blank fields are left as they are)."""
     repo = settings().get("repo", "")
@@ -1043,6 +1117,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, (BASE / "guide.js").read_bytes(), "application/javascript; charset=utf-8")
             if u.path in ("/assets/logo-icon.png", "/assets/favicon.png"):
                 return self.send(200, (BASE / u.path.lstrip("/")).read_bytes(), "image/png")
+            if u.path in ("/oauth/linkedin", "/oauth/youtube"):
+                ok, msg = oauth_finish(u.path.split("/")[-1], q)
+                page = ("<html><body style='font-family:sans-serif;background:#111;color:#eee;padding:48px'>"
+                        f"<h2>{'Connected' if ok else 'Could not connect'}</h2><p>{msg.replace('<', '&lt;')}</p>"
+                        "<p>You can close this tab and go back to the dashboard.</p></body></html>")
+                return self.send(200, page.encode(), "text/html; charset=utf-8")
             if u.path == "/api/state":
                 return self.send(200, state())
             if u.path == "/api/github":
@@ -1186,6 +1266,11 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/threads_save":
                 ok, msg, info = threads_save(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path in ("/api/linkedin_auth", "/api/youtube_auth"):
+                try:
+                    return self.send(200, {"ok": True, "url": oauth_start(self.json_in(), u.path.split("/")[-1][:-5])})
+                except ValueError as ex:
+                    return self.send(200, {"ok": False, "message": str(ex)})
             if u.path in ("/api/linkedin_save", "/api/youtube_save"):
                 ok, msg, info = save_extra(self.json_in(), u.path.split("/")[-1][:-5])
                 return self.send(200, {"ok": ok, "message": msg, "info": info})

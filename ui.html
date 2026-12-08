@@ -641,11 +641,11 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <div class="grid2"><div><label for="l_c">Client ID</label><input id="l_c" autocomplete="off"></div><div><label for="l_s">Client secret</label><input type="password" id="l_s" autocomplete="off"></div></div>
   <label for="l_t">Access token</label><input type="password" id="l_t" autocomplete="off" placeholder="Paste token">
   <label for="l_o">Company Page ID (the number in linkedin.com/company/NUMBER/admin)</label><input id="l_o" placeholder="e.g. 12345678">
-  <div id="l_msg"></div><p><button class="btn" id="l_b">Save LinkedIn</button></p></section>
+  <div id="l_msg"></div><p><button class="btn" id="l_a">Sign in with LinkedIn</button> <button class="btn sec" id="l_b">Save pasted values</button></p><p class="sub">Sign in: in your LinkedIn app, Auth tab, add this redirect URL: <span class="mono">http://127.0.0.1:8765/oauth/linkedin</span>. Fill Client ID, Client secret and Company Page ID, then press Sign in. The token fills itself.</p></section>
  <section class="card"><h3>Connect YouTube</h3><p class="sub">From your Google Cloud OAuth client (Desktop app). Stored as encrypted GitHub secrets. Blank fields are left unchanged.</p>
   <div class="grid2"><div><label for="y_c">Client ID</label><input id="y_c" autocomplete="off"></div><div><label for="y_s">Client secret</label><input type="password" id="y_s" autocomplete="off"></div></div>
   <label for="y_t">Refresh token</label><input type="password" id="y_t" autocomplete="off" placeholder="Paste token">
-  <div id="y_msg"></div><p><button class="btn" id="y_b">Save YouTube</button></p></section>
+  <div id="y_msg"></div><p><button class="btn" id="y_a">Sign in with Google</button> <button class="btn sec" id="y_b">Save pasted values</button></p><p class="sub">Sign in: in Google Cloud, Credentials, use a <b>Web application</b> OAuth client and add this redirect URI: <span class="mono">http://127.0.0.1:8765/oauth/youtube</span>. Fill Client ID and Client secret, then press Sign in.</p></section>
  <section class="card"><h3>Inbox folder</h3><p class="sub">Put files in a folder and they are scheduled by themselves.</p>
   <label class="sw"><input type="checkbox" id="s_ib" ${s.inbox_enabled?'checked':''}><span></span>Auto-schedule files dropped in the Inbox folder</label>
   <label for="s_sl">Daily posting times (24-hour, comma separated). New files take the next free time.</label><input id="s_sl" value="${esc((s.auto_slots||[]).join(', '))}" placeholder="09:00, 13:00, 18:00">
@@ -667,7 +667,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label for="m_t">Access token (never-expiring Page or System User token)</label><input type="password" id="m_t" autocomplete="off" placeholder="Paste token">
   <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
   <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
- githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#l_b').onclick=()=>saveExtra('linkedin');$('#y_b').onclick=()=>saveExtra('youtube');$('#a_b').onclick=findPages;
+ githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#l_b').onclick=()=>saveExtra('linkedin');$('#y_b').onclick=()=>saveExtra('youtube');$('#l_a').onclick=()=>signIn('linkedin');$('#y_a').onclick=()=>signIn('youtube');$('#a_b').onclick=findPages;
  $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,auto_trigger:$('#s_at').checked,inbox_paths:$('#s_ip').value,default_platforms:[...document.querySelectorAll('.defp:checked')].map(e=>e.value),inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
  try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
@@ -701,6 +701,14 @@ window.checkConn=async()=>{const b=$('#chk');if(b){b.disabled=true;b.innerHTML=i
   for(let i=0;i<30;i++){await sleep(4000);const c=await api('/api/connection?refresh=1');if(c.status&&c.status.checked_at!==before){toast('Connection checked');if(tab==='settings')connCard();return}}
   toast('The check is still running. Try again in a minute.','err')}
  catch(e){toast(e.message,'err')}if(b){b.disabled=false}};
+async function signIn(k){const p=k==='linkedin'?'l':'y',m=$('#'+p+'_msg');
+ try{const body=k==='linkedin'?{client_id:$('#l_c').value,client_secret:$('#l_s').value,org_id:$('#l_o').value}:{client_id:$('#y_c').value,client_secret:$('#y_s').value};
+  const r=await api('/api/'+k+'_auth',body);
+  if(!r.ok){m.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(r.message)}</span></div>`;return}
+  window.open(r.url,'_blank');
+  m.innerHTML=`<div class="note okk">${ic('check',16)}<span>A sign-in window opened. Approve it, then come back here. This page updates by itself.</span></div>`;
+  for(let i=0;i<60;i++){await sleep(3000);await refreshConn();if(platState(k)==='ok'){shell();checkConn();toast((k==='linkedin'?'LinkedIn':'YouTube')+' connected');return}}}
+ catch(e){m.innerHTML=`<div class="note err">${ic('alert',16)}<span>${esc(e.message)}</span></div>`}}
 async function saveExtra(k){const p=k==='linkedin'?'l':'y',b=$('#'+p+'_b'),m=$('#'+p+'_msg'),t=b.textContent;b.disabled=true;b.textContent='Saving...';
  try{const body=k==='linkedin'?{client_id:$('#l_c').value,client_secret:$('#l_s').value,token:$('#l_t').value,org_id:$('#l_o').value}:{client_id:$('#y_c').value,client_secret:$('#y_s').value,token:$('#y_t').value};
   const r=await api('/api/'+k+'_save',body);
