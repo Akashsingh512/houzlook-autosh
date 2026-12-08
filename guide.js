@@ -161,7 +161,7 @@ const GUIDE = () => [
    <li><b>Make this app only for the company Page.</b> LinkedIn only allows the Community Management API on an app that has <b>no other product</b>. Do not add “Share on LinkedIn” or “Sign In with LinkedIn” here. If the button is grey with “must be the only product”, create a new separate app.</li>
    <li>App → <b>Products</b> → <b>Community Management API</b> → <b>Access request form</b>. If no form link shows, refresh the page. Fill every field (use case: scheduling our own marketing content to our own Page, used only by our team) and submit.</li>
    <li>Watch your business email. LinkedIn sends an <b>email verification from Microsoft Vetting Services</b>, may ask for company documents, and emails you the decision. Answer quickly, because this review can take days to weeks.</li>
-   <li>When approved, connect it here. This step is detected automatically once the LinkedIn connection is saved.</li>
+   <li>When approved, open <b>Settings → Connect LinkedIn</b> and paste the Client ID, Client secret, access token and Company Page ID. This step is ticked automatically once they are saved.</li>
   </ol>
   <p class="muted"><b>Personal profile instead?</b> “Share on LinkedIn” posts to a personal profile only (not the company Page) and is instant, but it must live in a different app from the Page app.</p>`},
 

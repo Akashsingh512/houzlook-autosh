@@ -804,7 +804,9 @@ def gh(*args, inp=None):
         return 127, "GitHub CLI (gh) is not installed"
 
 
-SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID"]
+SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID",
+                "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_ORG_ID",
+                "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]
 
 
 def github_status():
@@ -928,6 +930,27 @@ def threads_save(d):
     note = "Saved to GitHub secrets." + (" The token was made long-lasting." if long_lived else
             " Add your app secret next time to make it last 60 days.")
     return True, note, {"threads": "@" + me.get("username", "?")}
+
+
+def save_extra(d, kind):
+    """Store LinkedIn / YouTube credentials as encrypted GitHub secrets (blank fields are left as they are)."""
+    repo = settings().get("repo", "")
+    if not (repo and (BASE / ".git").exists()):
+        return False, "Connect GitHub first.", {}
+    names = {"linkedin": {"client_id": "LINKEDIN_CLIENT_ID", "client_secret": "LINKEDIN_CLIENT_SECRET",
+                          "token": "LINKEDIN_ACCESS_TOKEN", "org_id": "LINKEDIN_ORG_ID"},
+             "youtube": {"client_id": "YOUTUBE_CLIENT_ID", "client_secret": "YOUTUBE_CLIENT_SECRET",
+                         "token": "YOUTUBE_REFRESH_TOKEN"}}[kind]
+    vals = {names[k]: str(d.get(k, "")).strip() for k in names if str(d.get(k, "")).strip()}
+    if not vals:
+        return False, "Fill in at least one field.", {}
+    if "LINKEDIN_ORG_ID" in vals:
+        vals["LINKEDIN_ORG_ID"] = vals["LINKEDIN_ORG_ID"].replace("urn:li:organization:", "")
+    for k, v in vals.items():
+        c, o = gh("secret", "set", k, "-R", repo, inp=v)
+        if c:
+            return False, f"Could not save {k}: {o}", {}
+    return True, f"Saved {len(vals)} value(s) as encrypted GitHub secrets.", {}
 
 
 def save_secrets(d):
@@ -1162,6 +1185,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
             if u.path == "/api/threads_save":
                 ok, msg, info = threads_save(self.json_in())
+                return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path in ("/api/linkedin_save", "/api/youtube_save"):
+                ok, msg, info = save_extra(self.json_in(), u.path.split("/")[-1][:-5])
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
             if u.path == "/api/secrets":
                 ok, msg, info = save_secrets(self.json_in())
