@@ -936,7 +936,7 @@ def threads_save(d):
 OAUTH = {}   # state -> pending sign-in; kept in memory only, so client secrets are never written to disk
 OAUTH_CFG = {
     "linkedin": {"auth": "https://www.linkedin.com/oauth/v2/authorization", "token": "https://www.linkedin.com/oauth/v2/accessToken",
-                 "scope": "w_organization_social r_organization_social"},
+                 "scope": "w_organization_social"},
     "youtube": {"auth": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
                 "scope": "https://www.googleapis.com/auth/youtube.upload"},
 }

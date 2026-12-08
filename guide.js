@@ -161,7 +161,7 @@ const GUIDE = () => [
    <li><b>Make this app only for the company Page.</b> LinkedIn only allows the Community Management API on an app that has <b>no other product</b>. Do not add “Share on LinkedIn” or “Sign In with LinkedIn” here. If the button is grey with “must be the only product”, create a new separate app.</li>
    <li>App → <b>Products</b> → <b>Community Management API</b> → <b>Access request form</b>. If no form link shows, refresh the page. Fill every field (use case: scheduling our own marketing content to our own Page, used only by our team) and submit.</li>
    <li>Watch your business email. LinkedIn sends an <b>email verification from Microsoft Vetting Services</b>, may ask for company documents, and emails you the decision. Answer quickly, because this review can take days to weeks.</li>
-   <li>When approved, open <b>Settings → Connect LinkedIn</b> and paste the Client ID, Client secret, access token and Company Page ID. This step is ticked automatically once they are saved.</li>
+   <li>When approved, in the app's <b>Auth</b> tab add the redirect URL <code>http://127.0.0.1:8765/oauth/linkedin</code>. Then open <b>Settings → Connect LinkedIn</b>, fill Client ID, Client secret and Company Page ID, and press <b>Sign in with LinkedIn</b>. The token is saved by itself (about every 60 days you sign in again). This step is ticked automatically.</li>
   </ol>
   <p class="muted"><b>Personal profile instead?</b> “Share on LinkedIn” posts to a personal profile only (not the company Page) and is instant, but it must live in a different app from the Page app.</p>`},
 
@@ -171,7 +171,7 @@ const GUIDE = () => [
    <li>console.cloud.google.com → new project → enable <b>YouTube Data API v3</b>.</li>
    <li><b>OAuth consent screen</b>: External, add your privacy policy link, scope <code>youtube.upload</code>, and your account as a test user. Create a <b>Desktop app</b> OAuth client. Set the app to <b>In production</b> so sign-in does not expire every 7 days.</li>
    <li>Apply for the audit with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
-   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. Then open <b>Settings → Connect YouTube</b> and paste the Client ID, Client secret and refresh token. This step is ticked automatically once they are saved.</li>
+   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. Make the OAuth client a <b>Web application</b> with the redirect URI <code>http://127.0.0.1:8765/oauth/youtube</code>. Then open <b>Settings → Connect YouTube</b>, fill Client ID and Client secret, and press <b>Sign in with Google</b>. This step is ticked automatically.</li>
   </ol>`},
 
  {id:'trouble', ref:true, title:'14 · Troubleshooting', html:`
