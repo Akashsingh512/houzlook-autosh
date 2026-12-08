@@ -407,18 +407,19 @@ def process_item(p: Path):
     for v in vids:
         if v.stat().st_size > 95 * 1048576:
             raise ValueError("The video is over 95 MB. GitHub rejects files over 100 MB, so compress it first.")
-    rd = lambda f: f.read_text(encoding="utf-8").strip() if f.exists() else ""
+    rd = lambda f: f.read_text(encoding="utf-8-sig").strip() if f.exists() else ""
     side = p.with_suffix(".txt")
     cap, tags, tfile = (rd(p / "caption.txt"), rd(p / "hashtags.txt"), rd(p / "time.txt")) if isdir \
         else (rd(side), "", "")
-    if not cap:  # let the AI write it
+    if not cap or not tags:  # let the AI write whatever is missing (caption and/or hashtags)
         frames = []
         for f in (imgs or vids)[:3]:
             b = _img_b64(f) if f.suffix.lower() in IMG else _video_frame_b64(f)
             if b:
                 frames.append(b)
         g = generate_caption(frames, re.sub(r"[_-]+", " ", title))
-        cap, tags = g["caption"], g["hashtags"]
+        cap = cap or g["caption"]
+        tags = tags or g["hashtags"]
     with QLOCK:
         q = BUCKETS["queue"]
         taken = set()
