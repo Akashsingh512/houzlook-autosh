@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # latest branch head, not the commit this run was queued on (stale state caused double posts)
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install requests tzdata
@@ -35,4 +37,4 @@ jobs:
           git config user.name "autoposter"
           git config user.email "autoposter@users.noreply.github.com"
           git add -A
-          git diff --cached --quiet || (git commit -m "posted/state update" && git push)
+          git diff --cached --quiet || (git commit -m "posted/state update" && (git push || (git pull --rebase -X theirs && git push)))
