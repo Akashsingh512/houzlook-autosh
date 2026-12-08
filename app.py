@@ -267,6 +267,8 @@ WANT YOUR OWN CAPTION OR TIME? (optional)
                   time.txt   (write a date and time like  2026-12-10 18:30 )
     Without these, the AI writes the caption and the next free time
     slot is used.
+    If you give only a caption, the AI still adds the hashtags.
+    Your own hashtags.txt (carousel folders) replaces the AI hashtags.
 
 GOOD TO KNOW
     * Videos: up to 95 MB. Vertical (9:16) works best for Reels.
@@ -283,7 +285,7 @@ def ensure_structure(root: Path):
         for n in (SINGLE_DIR, CAROUSEL_DIR):
             (root / n).mkdir(exist_ok=True)
         f = root / "READ ME - How this folder works.txt"
-        if not f.exists():
+        if not f.exists() or f.read_text(encoding="utf-8", errors="ignore") != HOWTO:
             f.write_text(HOWTO, encoding="utf-8")
     except OSError:
         pass
