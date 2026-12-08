@@ -14,7 +14,8 @@
   "inbox_enabled": true,
   "default_platforms": [
     "instagram",
-    "facebook"
+    "facebook",
+    "threads"
   ],
   "auto_slots": [
     "09:00",
