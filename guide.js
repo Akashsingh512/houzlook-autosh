@@ -157,10 +157,13 @@ const GUIDE = () => [
   <p>Company-Page posting needs LinkedIn's <b>Community Management API</b>, which LinkedIn reviews by hand (days to weeks), so apply early.</p>
   <ol>
    <li>You must be a <b>Super admin</b> of the company Page.</li>
-   <li>linkedin.com/developers/apps → <b>Create app</b> and pick the company Page. Open the verification link as the Page admin and click Verify.</li>
-   <li>App → <b>Products</b> → request <b>Community Management API</b> and describe the use case: scheduling our own marketing content to our own Page, used only by our team.</li>
+   <li>linkedin.com/developers/apps → <b>Create app</b>. Pick the company Page, add the privacy policy URL and the logo. Open the verification link as the Page admin and click <b>Verify</b>.</li>
+   <li><b>Make this app only for the company Page.</b> LinkedIn only allows the Community Management API on an app that has <b>no other product</b>. Do not add “Share on LinkedIn” or “Sign In with LinkedIn” here. If the button is grey with “must be the only product”, create a new separate app.</li>
+   <li>App → <b>Products</b> → <b>Community Management API</b> → <b>Access request form</b>. If no form link shows, refresh the page. Fill every field (use case: scheduling our own marketing content to our own Page, used only by our team) and submit.</li>
+   <li>Watch your business email. LinkedIn sends an <b>email verification from Microsoft Vetting Services</b>, may ask for company documents, and emails you the decision. Answer quickly, because this review can take days to weeks.</li>
    <li>When approved, connect it here. This step is detected automatically once the LinkedIn connection is saved.</li>
-  </ol>`},
+  </ol>
+  <p class="muted"><b>Personal profile instead?</b> “Share on LinkedIn” posts to a personal profile only (not the company Page) and is instant, but it must live in a different app from the Page app.</p>`},
 
  {id:'youtube', auto:'youtube', title:'13 · YouTube (needs Google audit to publish publicly)', html:`
   <p>New Google API projects can only upload <b>private</b> videos until Google audits them.</p>
