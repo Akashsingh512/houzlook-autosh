@@ -277,7 +277,7 @@ def yt_access_token():
     return j["access_token"]
 
 
-def post_youtube(kind, media, body, tags):
+def post_youtube(kind, media, body, tags, privacy="public"):
     if kind != "reel":
         raise RuntimeError("YouTube needs a video. Images and carousels cannot go to YouTube.")
     path = media[0]
@@ -286,7 +286,7 @@ def post_youtube(kind, media, body, tags):
     tag_list = re.findall(r"#(\w+)", tags)[:15]
     desc = (body.strip() + "\n\n" + tags.strip() + ("\n#Shorts" if "#shorts" not in tags.lower() else "")).strip()
     meta = {"snippet": {"title": title[:100], "description": desc[:4900], "tags": tag_list, "categoryId": "26"},
-            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}}
+            "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False}}
     auth = {"Authorization": f"Bearer {yt_access_token()}"}
     init = requests.post("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
                          headers={**auth, "Content-Type": "application/json; charset=UTF-8",
@@ -328,7 +328,7 @@ def publish(folder: Path, dry=False):
             elif name == "youtube":
                 if not (YT_ID and YT_SECRET and YT_REFRESH):
                     raise RuntimeError("YouTube is not connected (Settings, Connect YouTube)")
-                done[name] = post_youtube(kind, media, *load_parts(folder))
+                done[name] = post_youtube(kind, media, *load_parts(folder), privacy=meta.get("youtube_privacy", "public"))
             else:
                 raise RuntimeError("this platform is not set up yet")
         except Exception as e:

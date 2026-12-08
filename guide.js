@@ -168,15 +168,25 @@ const GUIDE = () => [
  {id:'youtube', auto:'youtube', title:'13 · YouTube (needs Google audit to publish publicly)', html:`
   <p>New Google API projects can only upload <b>private</b> videos until Google audits them.</p>
   <ol>
-   <li>console.cloud.google.com → new project → enable <b>YouTube Data API v3</b>.</li>
-   <li><b>OAuth consent screen</b>: External, add your privacy policy link, scope <code>youtube.upload</code>, and your account as a test user. Create a <b>Desktop app</b> OAuth client. Set the app to <b>In production</b> so sign-in does not expire every 7 days.</li>
-   <li>Apply for the audit with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
-   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. Make the OAuth client a <b>Web application</b> with the redirect URI <code>http://127.0.0.1:8765/oauth/youtube</code>. Then open <b>Settings → Connect YouTube</b>, fill Client ID and Client secret, and press <b>Sign in with Google</b>. This step is ticked automatically.</li>
+   <li>console.cloud.google.com → pick or create a project → <b>APIs &amp; Services → Library</b> → enable <b>YouTube Data API v3</b>.</li>
+   <li><b>Google Auth Platform → Branding</b>: app name, support email, home page, <b>privacy policy link</b>, authorised domain, developer email. Save. (Without this, <b>Publish app</b> stays grey.)</li>
+   <li><b>Audience</b>: user type <b>External</b>. Add every Google account that may sign in under <b>Test users</b>. Click <b>Publish app</b> so the sign-in does not expire every 7 days.</li>
+   <li><b>Data Access → Add or remove scopes</b>: tick <code>https://www.googleapis.com/auth/youtube.upload</code>. It is a “sensitive” scope, so Google asks <b>how it is used</b>: say it uploads our own marketing videos to our own channel. A demo-video link (an unlisted YouTube screen recording, not the channel page) is only needed if you submit for verification.</li>
+   <li><b>Clients → Create client</b>: type <b>Web application</b> (not Desktop), redirect URI exactly <code>http://127.0.0.1:8765/oauth/youtube</code>, then <b>Create</b>. Copy the Client ID and Client secret. A new client can take 5 minutes to a few hours to start working.</li>
+   <li>Dashboard → <b>Settings → Connect YouTube</b> → paste Client ID and Client secret → <b>Sign in with Google</b>. Sign in with the Google account that <b>owns or manages the YouTube channel</b> (and, while testing, is a listed test user). If asked, pick the right channel. On “Google hasn't verified this app” click <b>Advanced → Go to … (unsafe)</b>: that is normal for your own app.</li>
+   <li><b>Videos only.</b> YouTube posts need a video. Images and carousels are skipped for YouTube and still go to the other platforms.</li>
+   <li><b>Public or private?</b> New API projects can only upload <b>private</b> videos until Google audits them. Until then, press Publish in YouTube Studio. To lift this, apply with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
   </ol>`},
 
  {id:'trouble', ref:true, title:'14 · Troubleshooting', html:`
   <table class="gt">
    <tr><th>Problem</th><th>What it means / fix</th></tr>
+   <tr><td>YouTube or LinkedIn sign-in says <b>redirect_uri_mismatch</b> / “does not match”</td><td>The redirect URL saved at Google or LinkedIn is not exactly <code>http://127.0.0.1:8765/oauth/youtube</code> (or <code>/oauth/linkedin</code>). Look for a missing letter, a trailing space, or https instead of http.</td></tr>
+   <tr><td>LinkedIn sign-in says <b>scope is not valid</b></td><td>LinkedIn has not approved the Community Management API for that app yet. The Auth tab must list <code>w_organization_social</code> first.</td></tr>
+   <tr><td>LinkedIn button “Request access” is grey, “must be the only product”</td><td>That app already has another product. Create a new app used only for the company Page.</td></tr>
+   <tr><td>Google says <b>no refresh token</b></td><td>Remove the app at myaccount.google.com/permissions and sign in again.</td></tr>
+   <tr><td>The same post appeared twice</td><td>Fixed: runs now start from the latest saved state. If you see it again, check the Actions tab for two runs started at the same minute.</td></tr>
+   <tr><td>Google Drive folder is not picked up</td><td>Windows can change the Drive letter (E:, G:). The dashboard now finds it on any letter, but the folder must exist and Google Drive for desktop must be running.</td></tr>
    <tr><td>The GitHub card in Settings shows an error or “Loading…”</td><td>The dashboard is an old copy. Close its black window and double-click <b>Open Dashboard.bat</b> again.</td></tr>
    <tr><td>“GitHub CLI isn't signed in”</td><td>Run <code>gh auth login</code> in PowerShell, then refresh the page.</td></tr>
    <tr><td>Verify and save: “Invalid OAuth access token”</td><td>Token copied wrongly (extra space/missing end) or revoked. Generate/copy again.</td></tr>
