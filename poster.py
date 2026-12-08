@@ -28,6 +28,12 @@ IG_ID = conf("instagram_user_id", "IG_USER_ID")
 PAGE_ID = conf("facebook_page_id", "FB_PAGE_ID")
 THREADS_TOKEN = conf("threads_access_token", "THREADS_ACCESS_TOKEN")
 THREADS_ID = conf("threads_user_id", "THREADS_USER_ID")
+LI_TOKEN = conf("linkedin_access_token", "LINKEDIN_ACCESS_TOKEN")
+LI_ORG = conf("linkedin_org_id", "LINKEDIN_ORG_ID")
+LI_VERSION = CONFIG.get("linkedin_version", "202511")
+YT_ID = conf("youtube_client_id", "YOUTUBE_CLIENT_ID")
+YT_SECRET = conf("youtube_client_secret", "YOUTUBE_CLIENT_SECRET")
+YT_REFRESH = conf("youtube_refresh_token", "YOUTUBE_REFRESH_TOKEN")
 TH_GRAPH = CONFIG.get("threads_graph", "https://graph.threads.net/v1.0")
 REPO = conf("repo", "GITHUB_REPOSITORY")            # e.g. youruser/yourrepo
 BRANCH = conf("branch", "GITHUB_REF_NAME", "main")
@@ -192,6 +198,107 @@ def post_threads(kind, urls, body, tags):
     return th_call("POST", f"{uid}/threads_publish", data={"creation_id": cid})["id"]
 
 
+# ---------------------------------------------------------------- LinkedIn (company Page)
+LI_API = "https://api.linkedin.com/rest"
+
+
+def li_headers(extra=None):
+    h = {"Authorization": f"Bearer {LI_TOKEN}", "LinkedIn-Version": LI_VERSION, "X-Restli-Protocol-Version": "2.0.0"}
+    h.update(extra or {})
+    return h
+
+
+def li_call(method, path, **kw):
+    r = requests.request(method, f"{LI_API}/{path}", headers=li_headers(kw.pop("headers", None)), timeout=300, **kw)
+    if r.status_code >= 400:
+        raise RuntimeError(f"LinkedIn API error on {path}: {r.status_code} {r.text[:300]}")
+    return r
+
+
+def li_escape(text):
+    """LinkedIn treats these characters as markup in a post's text. Hashtags (#) are kept so they stay clickable."""
+    return re.sub(r"([\\|{}@\[\]()<>*_~])", r"\\\1", text)
+
+
+def li_upload_image(owner, path: Path):
+    j = li_call("POST", "images?action=initializeUpload", json={"initializeUploadRequest": {"owner": owner}}).json()["value"]
+    r = requests.put(j["uploadUrl"], data=path.read_bytes(), headers={"Authorization": f"Bearer {LI_TOKEN}"}, timeout=300)
+    if r.status_code >= 400:
+        raise RuntimeError(f"LinkedIn image upload failed: {r.status_code} {r.text[:200]}")
+    return j["image"]
+
+
+def li_upload_video(owner, path: Path):
+    data = path.read_bytes()
+    j = li_call("POST", "videos?action=initializeUpload", json={"initializeUploadRequest": {
+        "owner": owner, "fileSizeBytes": len(data), "uploadCaptions": False, "uploadThumbnail": False}}).json()["value"]
+    etags = []
+    for part in j["uploadInstructions"]:
+        chunk = data[part["firstByte"]:part["lastByte"] + 1]
+        r = requests.put(part["uploadUrl"], data=chunk, headers={"Content-Type": "application/octet-stream"}, timeout=600)
+        if r.status_code >= 400:
+            raise RuntimeError(f"LinkedIn video upload failed: {r.status_code} {r.text[:200]}")
+        etags.append(r.headers.get("etag", "").strip('"'))
+    li_call("POST", "videos?action=finalizeUpload", json={"finalizeUploadRequest": {
+        "video": j["video"], "uploadToken": j.get("uploadToken", ""), "uploadedPartIds": etags}})
+    for _ in range(60):  # wait until LinkedIn has processed the video
+        st = li_call("GET", "videos/" + quote(j["video"], safe="")).json().get("status")
+        if st == "AVAILABLE":
+            return j["video"]
+        if st in ("PROCESSING_FAILED",):
+            raise RuntimeError("LinkedIn could not process the video")
+        time.sleep(5)
+    raise RuntimeError("LinkedIn video processing timed out")
+
+
+def post_linkedin(kind, media, caption):
+    owner = f"urn:li:organization:{LI_ORG}"
+    body = {"author": owner, "commentary": li_escape(caption)[:3000], "visibility": "PUBLIC",
+            "distribution": {"feedDistribution": "MAIN_FEED", "targetEntities": [], "thirdPartyDistributionChannels": []},
+            "lifecycleState": "PUBLISHED", "isReshareDisabledByAuthor": False}
+    if kind == "image":
+        body["content"] = {"media": {"id": li_upload_image(owner, media[0])}}
+    elif kind == "carousel":
+        body["content"] = {"multiImage": {"images": [{"id": li_upload_image(owner, p)} for p in media]}}
+    else:
+        body["content"] = {"media": {"id": li_upload_video(owner, media[0])}}
+    r = li_call("POST", "posts", json=body)
+    return r.headers.get("x-restli-id") or r.headers.get("x-linkedin-id") or "posted"
+
+
+# ---------------------------------------------------------------- YouTube (videos and Shorts)
+def yt_access_token():
+    r = requests.post("https://oauth2.googleapis.com/token", data={
+        "client_id": YT_ID, "client_secret": YT_SECRET, "refresh_token": YT_REFRESH, "grant_type": "refresh_token"}, timeout=60)
+    j = r.json()
+    if r.status_code >= 400 or "access_token" not in j:
+        raise RuntimeError(f"YouTube sign-in failed: {j.get('error_description') or j.get('error') or j}. "
+                           "Reconnect YouTube in Settings.")
+    return j["access_token"]
+
+
+def post_youtube(kind, media, body, tags):
+    if kind != "reel":
+        raise RuntimeError("YouTube needs a video. Images and carousels cannot go to YouTube.")
+    path = media[0]
+    first = (body.strip().splitlines() or ["Houzlook"])[0].strip()
+    title = (first[:92] or "Houzlook") + (" #Shorts" if "#shorts" not in first.lower() else "")
+    tag_list = re.findall(r"#(\w+)", tags)[:15]
+    desc = (body.strip() + "\n\n" + tags.strip() + ("\n#Shorts" if "#shorts" not in tags.lower() else "")).strip()
+    meta = {"snippet": {"title": title[:100], "description": desc[:4900], "tags": tag_list, "categoryId": "26"},
+            "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False}}
+    auth = {"Authorization": f"Bearer {yt_access_token()}"}
+    init = requests.post("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+                         headers={**auth, "Content-Type": "application/json; charset=UTF-8",
+                                  "X-Upload-Content-Type": "video/*"}, json=meta, timeout=60)
+    if init.status_code >= 400 or "location" not in init.headers:
+        raise RuntimeError(f"YouTube upload could not start: {init.status_code} {init.text[:300]}")
+    up = requests.put(init.headers["location"], data=path.read_bytes(), headers={**auth, "Content-Type": "video/*"}, timeout=1800)
+    if up.status_code >= 400:
+        raise RuntimeError(f"YouTube upload failed: {up.status_code} {up.text[:300]}")
+    return up.json().get("id", "uploaded")
+
+
 def publish(folder: Path, dry=False):
     kind, media, caption = load_post(folder)
     meta = read_meta(folder)
@@ -214,6 +321,14 @@ def publish(folder: Path, dry=False):
                 done[name] = post_facebook(kind, urls, caption)
             elif name == "threads":
                 done[name] = post_threads(kind, urls, *load_parts(folder))
+            elif name == "linkedin":
+                if not (LI_TOKEN and LI_ORG):
+                    raise RuntimeError("LinkedIn is not connected (Settings, Connect LinkedIn)")
+                done[name] = post_linkedin(kind, media, caption)
+            elif name == "youtube":
+                if not (YT_ID and YT_SECRET and YT_REFRESH):
+                    raise RuntimeError("YouTube is not connected (Settings, Connect YouTube)")
+                done[name] = post_youtube(kind, media, *load_parts(folder))
             else:
                 raise RuntimeError("this platform is not set up yet")
         except Exception as e:

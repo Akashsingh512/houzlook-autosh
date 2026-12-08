@@ -171,7 +171,7 @@ const GUIDE = () => [
    <li>console.cloud.google.com → new project → enable <b>YouTube Data API v3</b>.</li>
    <li><b>OAuth consent screen</b>: External, add your privacy policy link, scope <code>youtube.upload</code>, and your account as a test user. Create a <b>Desktop app</b> OAuth client. Set the app to <b>In production</b> so sign-in does not expire every 7 days.</li>
    <li>Apply for the audit with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
-   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. This step is detected automatically once the YouTube connection is saved.</li>
+   <li>Until approved, uploads arrive private and you press Publish in YouTube Studio. Then open <b>Settings → Connect YouTube</b> and paste the Client ID, Client secret and refresh token. This step is ticked automatically once they are saved.</li>
   </ol>`},
 
  {id:'trouble', ref:true, title:'14 · Troubleshooting', html:`
