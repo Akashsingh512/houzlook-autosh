@@ -248,10 +248,12 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 <div id="toasts"></div>
 <dialog id="dlg"></dialog>
 <script src="/guide.js"></script>
+<script src="/extras.js"></script>
 <script>
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
 const IC={
+ mail:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',
@@ -288,13 +290,14 @@ const pad=n=>String(n).padStart(2,'0');
 const dkey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const isoLocal=d=>`${dkey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 let S=null,t0=0,tab='schedule',CONN=null;
-const PLATS=[['instagram','Instagram'],['facebook','Facebook'],['threads','Threads'],['linkedin','LinkedIn'],['youtube','YouTube']];
+const PLATS=[['instagram','Instagram'],['facebook','Facebook'],['threads','Threads'],['linkedin','LinkedIn'],['youtube','YouTube'],['pinterest','Pinterest'],['tumblr','Tumblr'],['bluesky','Bluesky'],['flickr','Flickr'],['reddit','Reddit']];
 const META3=['META_ACCESS_TOKEN','IG_USER_ID','FB_PAGE_ID'];
 function platState(k){const s=(CONN&&CONN.secrets)||{};
  if(k==='instagram'||k==='facebook')return META3.every(n=>s[n])?'ok':'off';
  if(k==='threads')return s.THREADS_ACCESS_TOKEN&&s.THREADS_USER_ID?'ok':'off';
  if(k==='linkedin')return s.LINKEDIN_ACCESS_TOKEN&&s.LINKEDIN_ORG_ID?'ok':'wait';
  if(k==='youtube')return s.YOUTUBE_REFRESH_TOKEN?'ok':'wait';
+ if(typeof XSTATE!=='undefined'&&XSTATE[k])return xState(k);
  return 'wait'}
 const nowMs=()=>new Date(S.now).getTime()+(performance.now()-t0);
 const fmtT=iso=>iso?new Date(iso).toLocaleString([], {weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'';
@@ -316,9 +319,9 @@ const ask=(title,text,ok='Confirm',danger=false)=>new Promise(res=>{const d=$('#
  d.showModal();$('#ask_n').onclick=()=>{d.close();res(false)};$('#ask_y').onclick=()=>{d.close();res(true)};d.oncancel=()=>res(false)});
 
 /* ---------- shell ---------- */
-const NAV=[['schedule','Schedule','list'],['activity','Activity','pulse'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['settings','Settings','sliders'],['guide','Setup guide','book']];
+const NAV=[['schedule','Schedule','list'],['activity','Activity','pulse'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['newsletter','Newsletter','mail'],['settings','Settings','sliders'],['guide','Setup guide','book']];
 const TITLES={activity:['Activity','Uploads, folders, GitHub sync and the cloud publisher, live'],schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
- posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
+ posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],newsletter:['Newsletter','Build an email from your projects, preview it, copy the HTML'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
 function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('theme',t);$('#themeBtn').innerHTML=(t==='dark'?ic('sun',17)+'<span>Light mode</span>':ic('moon',17)+'<span>Dark mode</span>')}
 $('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
 $('#themeBtn').onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');applyTheme(localStorage.getItem('theme')||'dark');
@@ -353,7 +356,7 @@ async function load(force){const n=await api('/api/state');const changed=!S||sig
  prevSync=st}
 function afterChange(msg){if(S.settings.auto_send){toast(msg+' Sending to GitHub...');load()}else toast(msg+' Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
 async function refreshConn(){try{CONN=await api('/api/github')}catch(e){CONN={connected:false,secrets:{}}}}
-function render(){shell();$('#main').innerHTML='';({activity:activityView,guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings})[tab]()}
+function render(){shell();$('#main').innerHTML='';({activity:activityView,guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings,newsletter:newsletterView})[tab]()}
 window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scrollTo(0,0);render()};
 
 /* ---------- post cards ---------- */
@@ -491,7 +494,7 @@ function platsHTML(){return PLATS.map(([k,l])=>{const st=platState(k),on=(draft.
 window.togPlat=k=>{const st=platState(k);if(st==='wait'){toast(`${PLATS.find(p=>p[0]===k)[1]} is waiting for the platform's approval. It will unlock when that is done.`,'err');return}
  if(st==='off'){toast('Connect it in Settings first.','err');return}
  const i=draft.platforms.indexOf(k);i>=0?draft.platforms.splice(i,1):draft.platforms.push(k);$('#plats').innerHTML=platsHTML();platNote()};
-function platNote(){const e=$('#platnote');if(!e)return;e.textContent=(draft.platforms||[]).includes('threads')?'Threads shows the first 500 characters of your caption and one hashtag.':''}
+function platNote(){const e=$('#platnote');if(!e)return;e.textContent=(draft.platforms||[]).map(k=>XNOTE[k]).filter(Boolean).join(' ')}
 function newPost(){if(!draft.when)draft.when=defaultWhen();
  if(!draft.platforms)draft.platforms=(S.settings.default_platforms||['instagram','facebook']).filter(k=>platState(k)==='ok');
  $('#main').innerHTML=`<div class="composer"><div>
@@ -600,13 +603,13 @@ function drawer(){const it=cur.it,all=[...it.images.map(f=>['i',f]),...it.videos
  else media=`<div class="viewer">${cc[0]==='v'?`<video controls src="${fileUrl(it,cc[1])}"></video>`:`<img src="${fileUrl(it,cc[1])}" alt="">`}${all.length>1?`<button class="nav l" onclick="cur.i=(cur.i-1+${all.length})%${all.length};drawer()" aria-label="Previous">${ic('left',16)}</button><button class="nav r" onclick="cur.i=(cur.i+1)%${all.length};drawer()" aria-label="Next">${ic('right',16)}</button>`:''}</div>`+(all.length>1?`<div class="dots">${all.map((_,i)=>`<i class="${i===cur.i?'on':''}"></i>`).join('')}</div>`:'');
  $('#drawer').innerHTML=`<div class="dh"><h3>${esc(it.title)}</h3>${pill(st)}<button class="iconbtn" onclick="closeDrawer()" aria-label="Close">${ic('x',16)}</button></div>
  <div class="db">${media}<div class="kv"><span class="badge">${ic(KI[it.kind],14)}${KL[it.kind]}</span><span class="badge">${ic('clock',14)}${fmtT(it.when)}</span>${edit?`<span class="badge" data-cd="${it.when}">${countdown(it.when)}</span>`:''}</div>
- <div class="kv">${(it.platforms||[]).map(p=>`<span class="badge" style="${it.done&&it.done[p]?'color:var(--ok)':''}">${(PLATS.find(x=>x[0]===p)||[0,p])[1]}${it.done&&it.done[p]?' / posted':''}</span>`).join('')}</div>
+ <div class="kv">${(it.platforms||[]).map(p=>{const dn=it.done&&it.done[p],sk=dn&&String(dn).startsWith('skipped');return `<span class="badge" title="${sk?esc(dn):''}" style="${dn?(sk?'color:var(--warn)':'color:var(--ok)'):''}">${(PLATS.find(x=>x[0]===p)||[0,p])[1]}${dn?(sk?' / skipped':' / posted'):''}</span>`}).join('')}</div>
  ${it.error?`<div class="errbox">${esc(it.error)}</div>`:''}
  ${edit?`<label for="d_w">Date and time</label><input type="datetime-local" id="d_w" value="${it.when}">
   <div class="fh"><label for="d_c">Caption</label><span class="grow"></span><span class="cnt" id="d_cc"></span></div><textarea id="d_c">${esc(it.caption)}</textarea>
   <label for="d_t">Hashtags</label><textarea id="d_t" style="min-height:76px">${esc(it.hashtags)}</textarea>
-  <div class="note" style="margin-top:12px">${ic('info',16)}<span>After saving, click Send to GitHub so the change reaches the publisher.</span></div>`
- :`<label>Caption</label><div class="ro">${esc(it.caption)||'No caption'}</div><label>Hashtags</label><div class="ro">${esc(it.hashtags)||'None'}</div>`}</div>
+  <div class="note" style="margin-top:12px">${ic('info',16)}<span>${S.settings.auto_send?'Changes are sent to GitHub automatically after you save. Nothing else to click.':'After saving, click Send to GitHub so the change reaches the publisher.'}</span></div>`
+ :`<label>Caption</label><div class="ro">${esc(it.caption)||'No caption'}</div><label>Hashtags</label><div class="ro">${esc(it.hashtags)||'None'}</div>`}${shareKitHTML(it)}</div>
  <div class="df">${edit?`<button class="btn danger" onclick="delItem()">${ic('trash',16)}<span>Delete</span></button><span style="flex:1"></span><button class="btn sec" onclick="copyCap()">${ic('copy',16)}<span>Copy</span></button><button class="btn sec" onclick="reschedItem()">${ic('clock',16)}<span>Reschedule</span></button><button class="btn" id="d_s">Save changes</button>`
   :it.bucket==='failed'?`<button class="btn danger" onclick="delItem()">${ic('trash',16)}<span>Delete</span></button><span style="flex:1"></span><button class="btn" onclick="retryItem()">${ic('refresh',16)}<span>Retry</span></button>`
   :`<span style="flex:1"></span><button class="btn sec" onclick="copyCap()">${ic('copy',16)}<span>Copy caption</span></button>`}</div>`;
@@ -652,6 +655,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <div class="grid2"><div><label for="y_c">Client ID</label><input id="y_c" autocomplete="off"></div><div><label for="y_s">Client secret</label><input type="password" id="y_s" autocomplete="off"></div></div>
   <label for="y_t">Refresh token</label><input type="password" id="y_t" autocomplete="off" placeholder="Paste token">
   <div id="y_msg"></div><p><button class="btn" id="y_a">Sign in with Google</button> <button class="btn sec" id="y_b">Save pasted values</button></p><p class="sub">Sign in: in Google Cloud, Credentials, use a <b>Web application</b> OAuth client and add this redirect URI: <span class="mono">http://127.0.0.1:8765/oauth/youtube</span>. Fill Client ID and Client secret, then press Sign in.</p></section>
+ ${xCardsHTML()}
  <section class="card"><h3>Inbox folder</h3><p class="sub">Put files in a folder and they are scheduled by themselves.</p>
   <label class="sw"><input type="checkbox" id="s_ib" ${s.inbox_enabled?'checked':''}><span></span>Auto-schedule files dropped in the Inbox folder</label>
   <label for="s_sl">Daily posting times (24-hour, comma separated). New files take the next free time.</label><input id="s_sl" value="${esc((s.auto_slots||[]).join(', '))}" placeholder="09:00, 13:00, 18:00">

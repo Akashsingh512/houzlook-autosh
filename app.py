@@ -19,6 +19,7 @@ NAME_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})_?(.*)$")
 DEFAULTS = {"timezone": "Asia/Kolkata", "default_hashtags": "", "late_grace_minutes": 120,
             "post_to_instagram": True, "post_to_facebook": True, "repo": "", "caption_emojis": False,
             "auto_send": True, "auto_trigger": True, "inbox_paths": [], "inbox_enabled": True, "default_platforms": ["instagram", "facebook"], "auto_slots": ["09:00", "13:00", "18:00"],
+            "website_url": "https://www.houzlook.com",
             "brand_note": "Houzlook is an interior design brand. Tone: warm, premium, helpful. Language: English."}
 
 
@@ -63,7 +64,7 @@ def write_meta(folder: Path, meta):
     (folder / "post.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
-PLATFORMS = ("instagram", "facebook", "threads", "linkedin", "youtube")
+PLATFORMS = ("instagram", "facebook", "threads", "linkedin", "youtube", "pinterest", "tumblr", "bluesky", "flickr", "reddit")
 
 
 def clean_platforms(v):
@@ -806,7 +807,11 @@ def gh(*args, inp=None):
 
 SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID",
                 "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_ORG_ID",
-                "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN"]
+                "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN", "GH_ADMIN_TOKEN",
+                "PINTEREST_APP_ID", "PINTEREST_APP_SECRET", "PINTEREST_REFRESH_TOKEN", "PINTEREST_BOARD_ID",
+                "TUMBLR_CONSUMER_KEY", "TUMBLR_CONSUMER_SECRET", "TUMBLR_TOKEN", "TUMBLR_TOKEN_SECRET", "TUMBLR_BLOG",
+                "BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD", "FLICKR_KEY", "FLICKR_SECRET", "FLICKR_TOKEN", "FLICKR_TOKEN_SECRET",
+                "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USERNAME", "REDDIT_PASSWORD", "REDDIT_SUBREDDIT"]
 
 
 def github_status():
@@ -939,6 +944,8 @@ OAUTH_CFG = {
                  "scope": "w_organization_social"},
     "youtube": {"auth": "https://accounts.google.com/o/oauth2/v2/auth", "token": "https://oauth2.googleapis.com/token",
                 "scope": "https://www.googleapis.com/auth/youtube.upload"},
+    "pinterest": {"auth": "https://www.pinterest.com/oauth/", "token": "https://api.pinterest.com/v5/oauth/token",
+                  "scope": "boards:read,boards:write,pins:read,pins:write,user_accounts:read"},
 }
 
 
@@ -972,9 +979,12 @@ def oauth_finish(kind, q):
         return False, "This sign-in link has expired. Start again from Settings."
     body = urllib.parse.urlencode({"grant_type": "authorization_code", "code": q["code"], "client_id": pend["cid"],
                                    "client_secret": pend["sec"], "redirect_uri": oauth_redirect(kind)}).encode()
+    hdr = {"Content-Type": "application/x-www-form-urlencoded"}
+    if kind == "pinterest":   # Pinterest wants the app ID and secret as Basic auth
+        hdr["Authorization"] = "Basic " + base64.b64encode(f"{pend['cid']}:{pend['sec']}".encode()).decode()
     try:
         r = json.loads(urllib.request.urlopen(urllib.request.Request(
-            OAUTH_CFG[kind]["token"], data=body, headers={"Content-Type": "application/x-www-form-urlencoded"}), timeout=30).read())
+            OAUTH_CFG[kind]["token"], data=body, headers=hdr), timeout=30).read())
     except urllib.error.HTTPError as e:
         try:
             j = json.loads(e.read())
@@ -986,6 +996,16 @@ def oauth_finish(kind, q):
         vals = {"LINKEDIN_ACCESS_TOKEN": tok, "LINKEDIN_CLIENT_ID": pend["cid"], "LINKEDIN_CLIENT_SECRET": pend["sec"],
                 "LINKEDIN_ORG_ID": pend["org"].replace("urn:li:organization:", "")}
         note = f"LinkedIn connected. The sign-in lasts about {int(r.get('expires_in', 5184000)) // 86400} days, then sign in again."
+    elif kind == "pinterest":
+        tok = r.get("refresh_token")
+        try:
+            board, bname = pinterest_board(r["access_token"], pend.get("org", ""))
+        except Exception as e:
+            return False, f"Signed in, but could not read your boards: {e}"
+        vals = {"PINTEREST_REFRESH_TOKEN": tok, "PINTEREST_APP_ID": pend["cid"], "PINTEREST_APP_SECRET": pend["sec"],
+                "PINTEREST_BOARD_ID": board}
+        days = int(r.get("refresh_token_expires_in", 31536000)) // 86400
+        note = f"Pinterest connected. Pins go to the board \"{bname}\". Sign in again in about {days} days."
     else:
         tok = r.get("refresh_token")
         if not tok:
@@ -1025,6 +1045,192 @@ def save_extra(d, kind):
         if c:
             return False, f"Could not save {k}: {o}", {}
     return True, f"Saved {len(vals)} value(s) as encrypted GitHub secrets.", {}
+
+
+# ---------------------------------------------------------------- extra platforms (Pinterest, Tumblr, Bluesky, Flickr, Reddit)
+def http_json(url, data=None, headers=None, method=None):
+    """Small JSON request helper that turns HTTP errors into readable messages."""
+    body = data if isinstance(data, (bytes, type(None))) else json.dumps(data).encode()
+    h = dict(headers or {})
+    if body is not None and "Content-Type" not in h:
+        h["Content-Type"] = "application/json"
+    try:
+        return json.loads(urllib.request.urlopen(urllib.request.Request(url, data=body, headers=h, method=method), timeout=30).read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            j = json.loads(raw)
+            msg = j.get("message") or j.get("error_description") or j.get("error") or j.get("meta") or j
+        except Exception:
+            msg = raw[:200].decode(errors="replace")
+        raise ValueError(f"{e.code}: {msg}")
+
+
+def pinterest_board(access_token, wanted=""):
+    """Use the board named `wanted` (or the first board). If there are no boards, create one."""
+    h = {"Authorization": f"Bearer {access_token}"}
+    boards = http_json("https://api.pinterest.com/v5/boards?page_size=100", headers=h).get("items", [])
+    for b in boards:
+        if wanted and (b["name"].lower() == wanted.lower() or b["id"] == wanted):
+            return b["id"], b["name"]
+    if boards and not wanted:
+        return boards[0]["id"], boards[0]["name"]
+    name = wanted or "Houzlook Interiors"
+    b = http_json("https://api.pinterest.com/v5/boards", {"name": name, "description": "Interior design projects by Houzlook",
+                                                            "privacy": "PUBLIC"}, h)
+    return b["id"], b["name"]
+
+
+OAUTH1_CFG = {
+    "tumblr": {"request": "https://www.tumblr.com/oauth/request_token", "authorize": "https://www.tumblr.com/oauth/authorize",
+               "access": "https://www.tumblr.com/oauth/access_token"},
+    "flickr": {"request": "https://www.flickr.com/services/oauth/request_token",
+               "authorize": "https://www.flickr.com/services/oauth/authorize",
+               "access": "https://www.flickr.com/services/oauth/access_token"},
+}
+
+
+def oauth1_start(d, kind):
+    import oauth1
+    ck, cs = str(d.get("client_id", "")).strip(), str(d.get("client_secret", "")).strip()
+    if not (ck and cs):
+        raise ValueError("Fill in the key and secret first.")
+    c = OAUTH1_CFG[kind]
+    auth = oauth1.header("POST", c["request"], ck, cs, extra={"oauth_callback": oauth_redirect(kind)})
+    try:
+        raw = urllib.request.urlopen(urllib.request.Request(c["request"], data=b"", headers={"Authorization": auth}), timeout=30).read()
+    except urllib.error.HTTPError as e:
+        raise ValueError(f"{kind.title()} refused the key and secret ({e.code}): {e.read()[:160].decode(errors='replace')}")
+    t = dict(urllib.parse.parse_qsl(raw.decode()))
+    if "oauth_token" not in t:
+        raise ValueError(f"{kind.title()} did not start the sign-in: {raw[:160]!r}")
+    OAUTH[t["oauth_token"]] = {"kind": kind, "cid": ck, "sec": cs, "rts": t.get("oauth_token_secret", ""),
+                               "blog": str(d.get("blog", "")).strip(), "at": time.time()}
+    return c["authorize"] + "?" + urllib.parse.urlencode({"oauth_token": t["oauth_token"], **({"perms": "write"} if kind == "flickr" else {})})
+
+
+def oauth1_finish(kind, q):
+    import oauth1
+    pend = OAUTH.pop(q.get("oauth_token", ""), None)
+    if not pend or pend["kind"] != kind or not q.get("oauth_verifier"):
+        return False, "This sign-in link has expired, or it was cancelled. Start again from Settings."
+    c = OAUTH1_CFG[kind]
+    auth = oauth1.header("POST", c["access"], pend["cid"], pend["sec"], q["oauth_token"], pend["rts"],
+                         extra={"oauth_verifier": q["oauth_verifier"]})
+    try:
+        raw = urllib.request.urlopen(urllib.request.Request(c["access"], data=b"", headers={"Authorization": auth}), timeout=30).read()
+    except urllib.error.HTTPError as e:
+        return False, f"{kind.title()} refused the sign-in ({e.code})."
+    t = dict(urllib.parse.parse_qsl(raw.decode()))
+    if "oauth_token" not in t:
+        return False, "No token came back."
+    if kind == "tumblr":
+        vals = {"TUMBLR_CONSUMER_KEY": pend["cid"], "TUMBLR_CONSUMER_SECRET": pend["sec"],
+                "TUMBLR_TOKEN": t["oauth_token"], "TUMBLR_TOKEN_SECRET": t["oauth_token_secret"]}
+        u = "https://api.tumblr.com/v2/user/info"
+        try:
+            info = http_json(u, headers={"Authorization": oauth1.header("GET", u, pend["cid"], pend["sec"], t["oauth_token"],
+                                                                        t["oauth_token_secret"])})["response"]["user"]
+        except Exception as e:
+            return False, f"Signed in, but could not read your blogs: {e}"
+        blogs = info.get("blogs", [])
+        pick = next((b for b in blogs if pend["blog"] and pend["blog"].lower() in (b["name"].lower(), b.get("uuid", ""))), None) \
+            or next((b for b in blogs if b.get("primary")), None) or (blogs[0] if blogs else None)
+        if not pick:
+            return False, "This Tumblr account has no blog yet. Create one on tumblr.com first."
+        vals["TUMBLR_BLOG"] = pick["name"]
+        note = f"Tumblr connected. Posts go to the blog {pick['name']}.tumblr.com."
+    else:
+        vals = {"FLICKR_KEY": pend["cid"], "FLICKR_SECRET": pend["sec"],
+                "FLICKR_TOKEN": t["oauth_token"], "FLICKR_TOKEN_SECRET": t["oauth_token_secret"]}
+        note = f"Flickr connected as {urllib.parse.unquote(t.get('username', '') or t.get('fullname', '')) or 'your account'}."
+    return store_secrets(vals, note)
+
+
+def store_secrets(vals, note):
+    repo = settings().get("repo", "")
+    if not (repo and (BASE / ".git").exists()):
+        return False, "Connect GitHub first."
+    for k, v in vals.items():
+        c, o = gh("secret", "set", k, "-R", repo, inp=v)
+        if c:
+            return False, f"Could not save {k}: {o}"
+    log_event("app", note, "ok")
+    return True, note
+
+
+PLAT_FIELDS = {
+    "pinterest": {"client_id": "PINTEREST_APP_ID", "client_secret": "PINTEREST_APP_SECRET", "board": "PINTEREST_BOARD_ID"},
+    "tumblr": {"client_id": "TUMBLR_CONSUMER_KEY", "client_secret": "TUMBLR_CONSUMER_SECRET", "token": "TUMBLR_TOKEN",
+               "token_secret": "TUMBLR_TOKEN_SECRET", "blog": "TUMBLR_BLOG"},
+    "bluesky": {"handle": "BLUESKY_HANDLE", "password": "BLUESKY_APP_PASSWORD"},
+    "flickr": {"client_id": "FLICKR_KEY", "client_secret": "FLICKR_SECRET", "token": "FLICKR_TOKEN", "token_secret": "FLICKR_TOKEN_SECRET"},
+    "reddit": {"client_id": "REDDIT_CLIENT_ID", "client_secret": "REDDIT_CLIENT_SECRET", "username": "REDDIT_USERNAME",
+               "password": "REDDIT_PASSWORD", "subreddit": "REDDIT_SUBREDDIT"},
+    "ghadmin": {"token": "GH_ADMIN_TOKEN"},
+}
+
+
+def plat_save(d):
+    """Save pasted values for one platform. Values that can be checked are checked with the platform first.
+    Blank fields keep their current value."""
+    kind = d.get("kind")
+    names = PLAT_FIELDS.get(kind)
+    if not names:
+        return False, "Unknown platform.", {}
+    v = {k: str(d.get(k, "")).strip() for k in names if str(d.get(k, "")).strip()}
+    if not v:
+        return False, "Fill in at least one field.", {}
+    info = {}
+    try:
+        if kind == "bluesky":
+            if not (v.get("handle") and v.get("password")):
+                return False, "Fill in both the handle and the app password.", {}
+            v["handle"] = v["handle"].lstrip("@")
+            if "." not in v["handle"]:
+                v["handle"] += ".bsky.social"
+            s = http_json("https://bsky.social/xrpc/com.atproto.server.createSession",
+                          {"identifier": v["handle"], "password": v["password"]})
+            info["bluesky"] = "@" + s.get("handle", v["handle"])
+        elif kind == "reddit" and v.get("password"):
+            if not all(v.get(k) for k in ("client_id", "client_secret", "username")):
+                return False, "To check the password, fill in Client ID, Secret and Username too.", {}
+            v["username"] = v["username"].removeprefix("u/").removeprefix("/u/")
+            ua = f"python:postify-houzlook:1.0 (by /u/{v['username']})"
+            basic = base64.b64encode(f"{v['client_id']}:{v['client_secret']}".encode()).decode()
+            tok = http_json("https://www.reddit.com/api/v1/access_token", urllib.parse.urlencode(
+                {"grant_type": "password", "username": v["username"], "password": v["password"]}).encode(),
+                {"Authorization": "Basic " + basic, "User-Agent": ua, "Content-Type": "application/x-www-form-urlencoded"})
+            if "access_token" not in tok:
+                return False, f"Reddit refused the sign-in: {tok.get('error', tok)}. Accounts with two-step login cannot be used.", {}
+            me = http_json("https://oauth.reddit.com/api/v1/me", headers={"Authorization": "bearer " + tok["access_token"], "User-Agent": ua})
+            info["reddit"] = "u/" + me.get("name", v["username"])
+        if kind == "reddit" and v.get("subreddit"):
+            v["subreddit"] = re.sub(r"^/?r/", "", v["subreddit"])
+        if kind == "tumblr" and v.get("blog"):
+            v["blog"] = re.sub(r"\.tumblr\.com/?$", "", re.sub(r"^https?://", "", v["blog"]))
+    except ValueError as e:
+        return False, f"{kind.title()} says: {e}", {}
+    ok, msg = store_secrets({names[k]: val for k, val in v.items()}, f"{kind.title()}: saved {len(v)} value(s).")
+    return ok, msg, info
+
+
+# ---------------------------------------------------------------- newsletter images (kept in the repo so emails can show them)
+NL_DIR = BASE / "newsletter" / "assets"
+
+
+def nl_store(data: bytes, hint="img"):
+    """Save an image for emails: max 1200 px wide JPEG. Returns local and public URLs."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(data)).convert("RGB")
+    im.thumbnail((1200, 1600))
+    NL_DIR.mkdir(parents=True, exist_ok=True)
+    name = f"{datetime.now():%Y%m%d}-{slug(hint)[:30] or 'img'}-{uuid.uuid4().hex[:6]}.jpg"
+    im.save(NL_DIR / name, "JPEG", quality=84, optimize=True)
+    repo = settings().get("repo", "")
+    public = f"https://raw.githubusercontent.com/{repo}/main/newsletter/assets/{name}" if repo else ""
+    schedule_push()
+    return {"local": f"/nlfile?f={name}", "public": public, "name": name, "w": im.width, "h": im.height}
 
 
 def save_secrets(d):
@@ -1113,12 +1319,15 @@ class H(BaseHTTPRequestHandler):
         try:
             if u.path == "/":
                 return self.send(200, (BASE / "ui.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/extras.js":
+                return self.send(200, (BASE / "extras.js").read_bytes(), "application/javascript; charset=utf-8")
             if u.path == "/guide.js":
                 return self.send(200, (BASE / "guide.js").read_bytes(), "application/javascript; charset=utf-8")
             if u.path in ("/assets/logo-icon.png", "/assets/favicon.png"):
                 return self.send(200, (BASE / u.path.lstrip("/")).read_bytes(), "image/png")
-            if u.path in ("/oauth/linkedin", "/oauth/youtube"):
-                ok, msg = oauth_finish(u.path.split("/")[-1], q)
+            if u.path in ("/oauth/linkedin", "/oauth/youtube", "/oauth/pinterest", "/oauth/tumblr", "/oauth/flickr"):
+                kind = u.path.split("/")[-1]
+                ok, msg = oauth1_finish(kind, q) if kind in OAUTH1_CFG else oauth_finish(kind, q)
                 page = ("<html><body style='font-family:sans-serif;background:#111;color:#eee;padding:48px'>"
                         f"<h2>{'Connected' if ok else 'Could not connect'}</h2><p>{msg.replace('<', '&lt;')}</p>"
                         "<p>You can close this tab and go back to the dashboard.</p></body></html>")
@@ -1133,6 +1342,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, guide_status())
             if u.path == "/api/connection":
                 return self.send(200, connection(q.get("refresh") == "1"))
+            if u.path == "/nlfile":
+                return self.send(200, (NL_DIR / safe_name(q["f"])).read_bytes(), "image/jpeg")
             if u.path == "/file":
                 p = BUCKETS[q["bucket"]] / safe_name(q["name"]) / safe_name(q["file"])
                 ct = "video/mp4" if p.suffix.lower() in VID else "image/jpeg" if p.suffix.lower() in (".jpg", ".jpeg") else "image/png"
@@ -1266,14 +1477,25 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/threads_save":
                 ok, msg, info = threads_save(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
-            if u.path in ("/api/linkedin_auth", "/api/youtube_auth"):
+            if u.path in ("/api/linkedin_auth", "/api/youtube_auth", "/api/pinterest_auth", "/api/tumblr_auth", "/api/flickr_auth"):
+                kind = u.path.split("/")[-1][:-5]
                 try:
-                    return self.send(200, {"ok": True, "url": oauth_start(self.json_in(), u.path.split("/")[-1][:-5])})
+                    start = oauth1_start if kind in OAUTH1_CFG else oauth_start
+                    return self.send(200, {"ok": True, "url": start(self.json_in(), kind)})
                 except ValueError as ex:
                     return self.send(200, {"ok": False, "message": str(ex)})
             if u.path in ("/api/linkedin_save", "/api/youtube_save"):
                 ok, msg, info = save_extra(self.json_in(), u.path.split("/")[-1][:-5])
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path == "/api/plat_save":
+                ok, msg, info = plat_save(self.json_in())
+                return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path == "/api/nl_image":   # raw body = one image file
+                return self.send(200, nl_store(self.rfile.read(int(self.headers["Content-Length"])), q.get("name", "img")))
+            if u.path == "/api/nl_from_post":   # reuse an image from a scheduled or posted post
+                d = self.json_in()
+                p = BUCKETS[d["bucket"]] / safe_name(d["name"]) / safe_name(d["file"])
+                return self.send(200, nl_store(p.read_bytes(), d["name"][16:]))
             if u.path == "/api/secrets":
                 ok, msg, info = save_secrets(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})

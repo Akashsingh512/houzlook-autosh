@@ -299,6 +299,300 @@ def post_youtube(kind, media, body, tags, privacy="public"):
     return up.json().get("id", "uploaded")
 
 
+# ---------------------------------------------------------------- shared helpers for the extra platforms
+WEBSITE = CONFIG.get("website_url", "https://www.houzlook.com")
+PIN_ID, PIN_SECRET = conf("pinterest_app_id", "PINTEREST_APP_ID"), conf("pinterest_app_secret", "PINTEREST_APP_SECRET")
+PIN_REFRESH, PIN_BOARD = conf("pinterest_refresh_token", "PINTEREST_REFRESH_TOKEN"), conf("pinterest_board_id", "PINTEREST_BOARD_ID")
+PIN_API = CONFIG.get("pinterest_api", "https://api.pinterest.com/v5")
+TU_CK, TU_CS = conf("tumblr_consumer_key", "TUMBLR_CONSUMER_KEY"), conf("tumblr_consumer_secret", "TUMBLR_CONSUMER_SECRET")
+TU_TOK, TU_TS = conf("tumblr_token", "TUMBLR_TOKEN"), conf("tumblr_token_secret", "TUMBLR_TOKEN_SECRET")
+TU_BLOG = conf("tumblr_blog", "TUMBLR_BLOG")
+BS_HANDLE, BS_PASS = conf("bluesky_handle", "BLUESKY_HANDLE"), conf("bluesky_app_password", "BLUESKY_APP_PASSWORD")
+BS_PDS = CONFIG.get("bluesky_pds", "https://bsky.social")
+FL_CK, FL_CS = conf("flickr_key", "FLICKR_KEY"), conf("flickr_secret", "FLICKR_SECRET")
+FL_TOK, FL_TS = conf("flickr_token", "FLICKR_TOKEN"), conf("flickr_token_secret", "FLICKR_TOKEN_SECRET")
+RD_ID, RD_SECRET = conf("reddit_client_id", "REDDIT_CLIENT_ID"), conf("reddit_client_secret", "REDDIT_CLIENT_SECRET")
+RD_USER, RD_PASS = conf("reddit_username", "REDDIT_USERNAME"), conf("reddit_password", "REDDIT_PASSWORD")
+RD_SUB = conf("reddit_subreddit", "REDDIT_SUBREDDIT")
+
+
+def skipped(why):
+    """A platform that cannot take this kind of post is skipped, so it never marks the whole post as failed."""
+    log.info("SKIPPED: %s", why)
+    return "skipped: " + why
+
+
+def title_of(body, limit=100):
+    first = next((ln.strip() for ln in body.splitlines() if ln.strip()), "Houzlook")
+    return first if len(first) <= limit else first[: limit - 1].rsplit(" ", 1)[0] + "…"
+
+
+def clip(text, limit):
+    text = text.strip()
+    return text if len(text) <= limit else text[: limit - 1].rsplit(" ", 1)[0].rstrip() + "…"
+
+
+def tag_words(tags, n=30):
+    return [t for t in re.findall(r"#(\w+)", tags)][:n]
+
+
+def mime_of(p: Path):
+    return {".png": "image/png", ".mp4": "video/mp4", ".mov": "video/quicktime"}.get(p.suffix.lower(), "image/jpeg")
+
+
+def jpeg_under(path: Path, max_bytes, max_px=2000):
+    """Image bytes small enough for strict platforms (Bluesky allows under 1 MB). Returns (bytes, width, height)."""
+    from io import BytesIO
+    from PIL import Image
+    im = Image.open(path)
+    im = im.convert("RGB")
+    im.thumbnail((max_px, max_px))
+    for q in (90, 82, 74, 66, 58, 50, 42):
+        buf = BytesIO()
+        im.save(buf, "JPEG", quality=q, optimize=True)
+        if buf.tell() <= max_bytes:
+            return buf.getvalue(), im.width, im.height
+        if q == 58:
+            im.thumbnail((int(im.width * 0.75), int(im.height * 0.75)))
+    raise RuntimeError(f"could not make {path.name} small enough")
+
+
+def need(ok, what):
+    if not ok:
+        raise RuntimeError(f"{what} is not connected (Settings, Connect {what})")
+
+
+# ---------------------------------------------------------------- Pinterest (API v5)
+def pin_token():
+    import base64
+    basic = base64.b64encode(f"{PIN_ID}:{PIN_SECRET}".encode()).decode()
+    r = requests.post(f"{PIN_API}/oauth/token", headers={"Authorization": f"Basic {basic}"},
+                      data={"grant_type": "refresh_token", "refresh_token": PIN_REFRESH}, timeout=60)
+    j = r.json()
+    if r.status_code >= 400 or "access_token" not in j:
+        raise RuntimeError(f"Pinterest sign-in failed: {j.get('message', j)}. Connect Pinterest again in Settings.")
+    return j["access_token"]
+
+
+def pin_call(tok, method, path, **kw):
+    r = requests.request(method, f"{PIN_API}/{path}", headers={"Authorization": f"Bearer {tok}"}, timeout=300, **kw)
+    j = r.json() if r.content else {}
+    if r.status_code >= 400:
+        raise RuntimeError(f"Pinterest API error on {path}: {r.status_code} {j.get('message', j)}")
+    return j
+
+
+def post_pinterest(kind, media, urls, body, tags):
+    need(PIN_ID and PIN_SECRET and PIN_REFRESH and PIN_BOARD, "Pinterest")
+    tok = pin_token()
+    desc = clip(body + ("\n\n" + " ".join("#" + t for t in tag_words(tags, 8)) if tags else ""), 500)
+    pin = {"board_id": PIN_BOARD, "title": title_of(body), "description": desc, "link": WEBSITE,
+           "alt_text": clip(body, 500)}
+    if kind == "image":
+        pin["media_source"] = {"source_type": "image_url", "url": urls[0]}
+    elif kind == "carousel":
+        pin["media_source"] = {"source_type": "multiple_image_urls", "items": [{"url": u} for u in urls[:5]], "index": 0}
+    else:
+        reg = pin_call(tok, "POST", "media", json={"media_type": "video"})
+        up = requests.post(reg["upload_url"], data=reg["upload_parameters"],
+                           files={"file": (media[0].name, media[0].read_bytes(), mime_of(media[0]))}, timeout=1800)
+        if up.status_code >= 400:
+            raise RuntimeError(f"Pinterest video upload failed: {up.status_code} {up.text[:200]}")
+        for _ in range(90):
+            st = pin_call(tok, "GET", f"media/{reg['media_id']}").get("status")
+            if st == "succeeded":
+                break
+            if st == "failed":
+                raise RuntimeError("Pinterest could not process the video")
+            time.sleep(5)
+        else:
+            raise RuntimeError("Pinterest video processing timed out")
+        pin["media_source"] = {"source_type": "video_id", "media_id": reg["media_id"], "cover_image_key_frame_time": 1}
+    return pin_call(tok, "POST", "pins", json=pin)["id"]
+
+
+# ---------------------------------------------------------------- Tumblr (Neue Post Format, OAuth 1.0a)
+def post_tumblr(kind, media, body, tags):
+    need(TU_CK and TU_CS and TU_TOK and TU_TS and TU_BLOG, "Tumblr")
+    import oauth1
+    blocks, files = [], {}
+    if kind == "reel":
+        files["vid0"] = (media[0].name, media[0].read_bytes(), mime_of(media[0]))
+        blocks.append({"type": "video", "media": {"type": mime_of(media[0]), "identifier": "vid0"}})
+    else:
+        for i, p in enumerate(media):
+            files[f"img{i}"] = (p.name, p.read_bytes(), mime_of(p))
+            blocks.append({"type": "image", "media": [{"type": mime_of(p), "identifier": f"img{i}"}]})
+    blocks.append({"type": "text", "text": body.strip()})
+    payload = {"content": blocks, "tags": ",".join(tag_words(tags))}
+    blog = TU_BLOG if "." in TU_BLOG else TU_BLOG + ".tumblr.com"
+    url = f"https://api.tumblr.com/v2/blog/{blog}/posts"
+    auth = oauth1.header("POST", url, TU_CK, TU_CS, TU_TOK, TU_TS)   # multipart body is not part of the signature
+    r = requests.post(url, headers={"Authorization": auth},
+                      files={"json": (None, json.dumps(payload), "application/json"), **files}, timeout=600)
+    j = r.json()
+    if r.status_code >= 400:
+        raise RuntimeError(f"Tumblr API error: {r.status_code} {j.get('errors') or j.get('meta')}")
+    return str(j.get("response", {}).get("id", "posted"))
+
+
+# ---------------------------------------------------------------- Bluesky (AT Protocol)
+def bs_call(path, jwt=None, **kw):
+    h = kw.pop("headers", {})
+    if jwt:
+        h["Authorization"] = f"Bearer {jwt}"
+    r = requests.post(f"{BS_PDS}/xrpc/{path}", headers=h, timeout=120, **kw)
+    j = r.json()
+    if r.status_code >= 400:
+        raise RuntimeError(f"Bluesky error on {path}: {j.get('message') or j.get('error') or j}")
+    return j
+
+
+def bluesky_text(body, tags, limit=300):
+    """Fit the caption and as many hashtags as possible into 300 characters, then make the hashtags clickable."""
+    tl = ["#" + t for t in tag_words(tags, 5)]
+    tail = ""
+    for t in tl:   # keep at most ~80 characters of hashtags so the caption itself stays readable
+        if len(tail) + len(t) + 1 <= 80:
+            tail = (tail + " " + t).strip()
+    text = clip(body, limit - (len(tail) + 2 if tail else 0)) + ("\n\n" + tail if tail else "")
+    facets, raw = [], text.encode("utf-8")
+    for m in re.finditer(rb"#(\w+)", raw):
+        facets.append({"index": {"byteStart": m.start(), "byteEnd": m.end()},
+                       "features": [{"$type": "app.bsky.richtext.facet#tag", "tag": m.group(1).decode()}]})
+    return text, facets
+
+
+def post_bluesky(kind, media, body, tags):
+    need(BS_HANDLE and BS_PASS, "Bluesky")
+    if kind == "reel":
+        return skipped("Bluesky gets photo posts only from this tool")
+    s = bs_call("com.atproto.server.createSession", json={"identifier": BS_HANDLE, "password": BS_PASS})
+    jwt, imgs = s["accessJwt"], []
+    for p in media[:4]:   # Bluesky allows 4 images per post, each under 1 MB
+        data, w, h = jpeg_under(p, 950_000)
+        blob = bs_call("com.atproto.repo.uploadBlob", jwt, data=data, headers={"Content-Type": "image/jpeg"})["blob"]
+        imgs.append({"alt": clip(body, 300), "image": blob, "aspectRatio": {"width": w, "height": h}})
+    text, facets = bluesky_text(body, tags)
+    rec = {"$type": "app.bsky.feed.post", "text": text, "facets": facets, "langs": ["en"],
+           "createdAt": datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+           "embed": {"$type": "app.bsky.embed.images", "images": imgs}}
+    return bs_call("com.atproto.repo.createRecord", jwt,
+                   json={"repo": s["did"], "collection": "app.bsky.feed.post", "record": rec})["uri"]
+
+
+# ---------------------------------------------------------------- Flickr (OAuth 1.0a upload)
+def post_flickr(kind, media, body, tags):
+    need(FL_CK and FL_CS and FL_TOK and FL_TS, "Flickr")
+    import oauth1
+    url, ids = "https://up.flickr.com/services/upload/", []
+    for i, p in enumerate(media):
+        title = title_of(body) + (f" ({i + 1}/{len(media)})" if len(media) > 1 else "")
+        params = {"title": title, "description": body.strip() + f"\n\n{WEBSITE}", "tags": " ".join(tag_words(tags, 20)),
+                  "is_public": "1", "safety_level": "1", "content_type": "1"}
+        auth = oauth1.header("POST", url, FL_CK, FL_CS, FL_TOK, FL_TS, params=params)   # Flickr signs every field except the file
+        r = requests.post(url, headers={"Authorization": auth}, data=params,
+                          files={"photo": (p.name, p.read_bytes(), mime_of(p))}, timeout=900)
+        m = re.search(r"<photoid>(\d+)</photoid>", r.text)
+        if r.status_code >= 400 or not m:
+            err = re.search(r'msg="([^"]+)"', r.text)
+            raise RuntimeError(f"Flickr upload failed: {err.group(1) if err else r.text[:200]}")
+        ids.append(m.group(1))
+    return ",".join(ids)
+
+
+# ---------------------------------------------------------------- Reddit (script app; posts to your profile or one subreddit)
+RD_UA = f"python:postify-houzlook:1.0 (by /u/{RD_USER or 'unknown'})"
+
+
+def rd_token():
+    r = requests.post("https://www.reddit.com/api/v1/access_token", auth=(RD_ID, RD_SECRET), timeout=60,
+                      data={"grant_type": "password", "username": RD_USER, "password": RD_PASS}, headers={"User-Agent": RD_UA})
+    j = r.json()
+    if "access_token" not in j:
+        raise RuntimeError(f"Reddit sign-in failed: {j.get('error', j)}. Check the Reddit details in Settings "
+                           "(accounts with two-step login cannot use this).")
+    return j["access_token"]
+
+
+def rd_call(tok, method, path, **kw):
+    r = requests.request(method, f"https://oauth.reddit.com/{path}", timeout=120,
+                         headers={"Authorization": f"bearer {tok}", "User-Agent": RD_UA}, **kw)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Reddit API error on {path}: {r.status_code} {r.text[:200]}")
+    return r.json()
+
+
+def rd_upload(tok, p: Path):
+    j = rd_call(tok, "POST", "api/media/asset.json", data={"filepath": p.name, "mimetype": mime_of(p)})
+    a = j["args"]
+    action = ("https:" + a["action"]) if a["action"].startswith("//") else a["action"]
+    fields = {f["name"]: f["value"] for f in a["fields"]}
+    up = requests.post(action, data=fields, files={"file": (p.name, p.read_bytes(), mime_of(p))}, timeout=600)
+    if up.status_code >= 400:
+        raise RuntimeError(f"Reddit image upload failed: {up.status_code}")
+    return j["asset"]["asset_id"], f"{action}/{fields['key']}"
+
+
+def post_reddit(kind, media, body, tags):
+    need(RD_ID and RD_SECRET and RD_USER and RD_PASS, "Reddit")
+    if kind == "reel":
+        return skipped("Reddit gets photo posts only from this tool")
+    tok, sr = rd_token(), (RD_SUB or f"u_{RD_USER}").removeprefix("r/").removeprefix("/r/")
+    title = title_of(body, 300)
+    if kind == "image":
+        _, url = rd_upload(tok, media[0])
+        j = rd_call(tok, "POST", "api/submit", data={"sr": sr, "kind": "image", "title": title, "url": url,
+                                                     "api_type": "json", "resubmit": "true", "sendreplies": "true"})
+    else:
+        items = [{"media_id": rd_upload(tok, p)[0], "caption": "", "outbound_url": WEBSITE} for p in media[:20]]
+        j = rd_call(tok, "POST", "api/submit_gallery_post.json", json={
+            "sr": sr, "title": title, "items": items, "api_type": "json", "show_error_list": True,
+            "nsfw": False, "spoiler": False, "sendreplies": True})
+    errs = (j.get("json") or {}).get("errors")
+    if errs:
+        raise RuntimeError(f"Reddit refused the post in r/{sr}: {errs}")
+    return ((j.get("json") or {}).get("data") or {}).get("id") or "submitted"
+
+
+def extra_checks():
+    """Quick sign-in test for each extra platform that has credentials. Returns (summary, problems)."""
+    out, probs = {}, []
+    tests = []
+    if PIN_REFRESH:
+        tests.append(("pinterest", lambda: pin_call(pin_token(), "GET", "user_account").get("username")))
+    if BS_HANDLE and BS_PASS:
+        tests.append(("bluesky", lambda: bs_call("com.atproto.server.createSession",
+                                                 json={"identifier": BS_HANDLE, "password": BS_PASS}).get("handle")))
+    if RD_ID and RD_PASS:
+        tests.append(("reddit", lambda: rd_call(rd_token(), "GET", "api/v1/me").get("name")))
+    if TU_TOK:
+        def tu():
+            import oauth1
+            u = "https://api.tumblr.com/v2/user/info"
+            return requests.get(u, headers={"Authorization": oauth1.header("GET", u, TU_CK, TU_CS, TU_TOK, TU_TS)},
+                                timeout=30).json()["response"]["user"]["name"]
+        tests.append(("tumblr", tu))
+    if FL_TOK:
+        def fl():
+            import oauth1
+            u, q = "https://www.flickr.com/services/rest/", {"method": "flickr.test.login", "format": "json", "nojsoncallback": "1"}
+            j = requests.get(u, params=q, headers={"Authorization": oauth1.header("GET", u, FL_CK, FL_CS, FL_TOK, FL_TS, params=q)},
+                             timeout=30).json()
+            return j["user"]["username"]["_content"]
+        tests.append(("flickr", fl))
+    for name, fn in tests:
+        try:
+            out[name] = {"ok": True, "user": fn()}
+        except Exception as e:
+            out[name] = {"ok": False}
+            probs.append(f"{name.title()}: {e}")
+    return out, probs
+
+
+EXTRA = {"pinterest", "tumblr", "bluesky", "flickr", "reddit"}
+
+
 def publish(folder: Path, dry=False):
     kind, media, caption = load_post(folder)
     meta = read_meta(folder)
@@ -329,6 +623,16 @@ def publish(folder: Path, dry=False):
                 if not (YT_ID and YT_SECRET and YT_REFRESH):
                     raise RuntimeError("YouTube is not connected (Settings, Connect YouTube)")
                 done[name] = post_youtube(kind, media, *load_parts(folder), privacy=meta.get("youtube_privacy", "public"))
+            elif name == "pinterest":
+                done[name] = post_pinterest(kind, media, urls, *load_parts(folder))
+            elif name == "tumblr":
+                done[name] = post_tumblr(kind, media, *load_parts(folder))
+            elif name == "bluesky":
+                done[name] = post_bluesky(kind, media, *load_parts(folder))
+            elif name == "flickr":
+                done[name] = post_flickr(kind, media, *load_parts(folder))
+            elif name == "reddit":
+                done[name] = post_reddit(kind, media, *load_parts(folder))
             else:
                 raise RuntimeError("this platform is not set up yet")
         except Exception as e:
@@ -396,6 +700,8 @@ def verify():
                 _maybe_refresh_threads(st)
             except Exception as e:
                 st["problems"].append(f"Threads: {e}")
+        st["extra"], probs = extra_checks()
+        st["problems"] += probs
         st["ok"] = not st["problems"]
     except Exception as e:
         st["problems"].append(f"Could not reach Meta: {e}")
