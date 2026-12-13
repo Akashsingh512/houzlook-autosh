@@ -1359,6 +1359,24 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, guide_status())
             if u.path == "/api/connection":
                 return self.send(200, connection(q.get("refresh") == "1"))
+            if u.path == "/extension.zip":   # Postify Helper browser extension, zipped for download
+                import zipfile
+                buf = io.BytesIO()
+                with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                    for f in sorted((BASE / "extension").rglob("*")):
+                        if f.is_file():
+                            z.write(f, "postify-helper/" + f.relative_to(BASE / "extension").as_posix())
+                b = buf.getvalue()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", 'attachment; filename="postify-helper.zip"')
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+                return
+            if u.path == "/api/ext/info":
+                m = json.loads((BASE / "extension" / "manifest.json").read_text(encoding="utf-8"))
+                return self.send(200, {"version": m["version"], "folder": str(BASE / "extension")})
             if u.path == "/nlfile":
                 return self.send(200, (NL_DIR / safe_name(q["f"])).read_bytes(), "image/jpeg")
             if u.path == "/file":
@@ -1458,6 +1476,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True, "path": watch_add(self.json_in().get("path", ""))})
             if u.path == "/api/watch_remove":
                 watch_remove(self.json_in().get("path", ""))
+                return self.send(200, {"ok": True})
+            if u.path == "/api/open_ext":
+                os.startfile(str(BASE / "extension"))
                 return self.send(200, {"ok": True})
             if u.path == "/api/open_inbox":
                 want = self.json_in().get("path")

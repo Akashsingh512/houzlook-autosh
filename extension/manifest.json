@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Postify Helper",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Fills and posts your Postify photos and captions on sites without a posting API, starting with Justdial.",
   "permissions": ["storage", "sidePanel", "scripting", "tabs"],
   "host_permissions": ["http://127.0.0.1:8765/*", "<all_urls>"],

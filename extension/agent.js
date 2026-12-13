@@ -99,6 +99,7 @@
         const info = {sel: cssSel(el), text: textOf(el), tag: el.tagName.toLowerCase(), placeholder: el.getAttribute('placeholder') || ''};
         if (kind === 'upload') { const f = nearFile(el); info.fileSel = f ? cssSel(f) : null; info.multiple = !!(f && f.multiple); info.hasInput = !!f; }
         done(info);
+        if (kind === 'start') setTimeout(() => el.click(), 60);   // open the form now, so the next steps can be taught inside it
       };
       const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
       teachCancel = () => done(null);
@@ -171,6 +172,11 @@
     try {
       banner('<span>Filling this page...</span>');
       let n = 0;
+      if (recipe.start) {   // for example "Add project": opens the upload form first
+        const s = find(recipe.start);
+        if (!s) throw new Error('Could not find the start button (for example "Add project"). Teach this page again.');
+        s.scrollIntoView({block: 'center'}); await sleep(rnd(300, 700)); s.click(); await sleep(rnd(2500, 4000));
+      }
       if (recipe.upload && payload.files.length) { n = await upload(recipe.upload, payload.files); await sleep(rnd(2500, 4500)); }
       for (const [k, val, what] of [['title', payload.title, 'title box'], ['text', payload.text, 'description box']]) {
         if (!recipe[k] || !val) continue;

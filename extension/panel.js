@@ -2,10 +2,12 @@
 const API = 'http://127.0.0.1:8765';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const HINTS = {houzz: 'On Houzz, use your professional profile: Your Houzz, Profile, Projects. Teach "Add project" as the first step. Ideabooks only save other people\'s photos.',
+  justdial: 'Open your business listing page where you add photos, logged in.'};
 const KNOWN = [['justdial', 'justdial', 'Justdial'], ['houzz', 'houzz', 'Houzz'], ['sulekha', 'sulekha', 'Sulekha'], ['nobroker', 'nobroker', 'NoBroker'],
   ['housing.com', 'nobroker', 'Housing.com'], ['magicbricks', 'nobroker', 'MagicBricks'], ['behance', 'behance', 'Behance'],
   ['businessconnect.apple', 'apple', 'Apple Business Connect'], ['quora', 'quora', 'Quora'], ['business.google', 'gbp', 'Google Business Profile']];
-const STEPS = [['upload', 'photo upload button or box', true], ['title', 'photo title box', false], ['text', 'description / caption box', false], ['post', 'Post / Save / Submit button', true]];
+const STEPS = [['start', 'button that opens the upload form, like "Add project" (skip if the upload box is already showing)', false], ['upload', 'photo upload button or box', true], ['title', 'photo title box', false], ['text', 'description / caption box', false], ['post', 'Post / Save / Submit button', true]];
 
 let posts = [], recipes = {}, tab = null, pick = null, localFiles = [], teaching = null, busy = false, stage = '';
 
@@ -69,7 +71,7 @@ function renderSite() {
     return;
   }
   if (!r) {
-    el.innerHTML = `<h3>${esc(si.name)}: not taught yet</h3><p class="m" style="margin:0 0 8px">Open the exact page where you add photos (logged in). Then press Teach and click the upload box, the text boxes and the Post button once. It only takes a minute.</p>
+    el.innerHTML = `<h3>${esc(si.name)}: not taught yet</h3><p class="m" style="margin:0 0 8px">Open the exact page where you add photos (logged in). Then press Teach and click the upload box, the text boxes and the Post button once. It only takes a minute.</p>${HINTS[si.key] ? `<p class="m" style="margin:0 0 8px;color:#fcd34d">${HINTS[si.key]}</p>` : ''}
      <button id="teach">Teach this page</button>`;
     $('#teach').onclick = teach;
     return;

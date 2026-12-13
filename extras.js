@@ -43,8 +43,23 @@ function xState(k) { const s = (CONN && CONN.secrets) || {};
   if (k === 'pinterest') return (s.PINTEREST_REFRESH_TOKEN || s.PINTEREST_ACCESS_TOKEN) && s.PINTEREST_BOARD_ID ? 'ok' : 'off';
   return (XSTATE[k] || []).every(n => s[n]) ? 'ok' : 'off'; }
 
+function extCardHTML() {
+  return `<section class="card" id="extcard"><h3>Postify Helper browser extension</h3>
+  <p class="sub">Posts your photos and captions on sites without a posting API (Justdial, Houzz and more) from your own logged-in browser. Works in Chrome, Brave and Edge.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><a class="btn" href="/extension.zip" download>${ic('down', 16)}<span>Download extension</span></a>
+   <button class="btn sec" onclick="api('/api/open_ext',{})">${ic('folder', 16)}<span>Open extension folder (this PC)</span></button>
+   <button class="btn sec" onclick="navigator.clipboard.writeText('chrome://extensions');toast('Copied. Paste it in the address bar.')">${ic('copy', 16)}<span>Copy chrome://extensions</span></button></div>
+  <ol class="muted" style="font-size:13px;margin:0 0 0 18px;padding:0">
+   <li><b>On this PC:</b> skip the download. Use the <b>extension</b> folder (Open extension folder).</li>
+   <li><b>On another PC:</b> download, then right-click the zip, <b>Extract All</b>.</li>
+   <li>Open <b>chrome://extensions</b> (Brave: brave://extensions, Edge: edge://extensions) and turn on <b>Developer mode</b>.</li>
+   <li>Click <b>Load unpacked</b> and choose the folder (the one with manifest.json inside).</li>
+   <li>Pin <b>Postify Helper</b> from the puzzle icon. Click it on Justdial or Houzz to open the panel.</li></ol>
+  <p class="sub" style="margin:10px 0 0">Browsers do not let a website install extensions by itself. For one-click "Add to Chrome", the extension has to be published on the Chrome Web Store.</p></section>`;
+}
+
 function xCardsHTML() {
-  return Object.entries(XPL).map(([k, c]) => {
+  return extCardHTML() + Object.entries(XPL).map(([k, c]) => {
     const st = xState(k);
     return `<section class="card" id="x_${k}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>${c.title}</h3>${st === 'ok' ? '<span class="pill p-posted">Connected</span>' : '<span class="pill p-failed">Not connected</span>'}</div>
   <p class="sub">${c.sub}</p><ol class="muted" style="font-size:13px;margin:0 0 6px 18px;padding:0">${c.steps.map(s => `<li style="margin:3px 0">${s}</li>`).join('')}</ol>
@@ -98,7 +113,7 @@ function shareKitHTML(it) {
   if (it.bucket === 'failed') return '';
   const d = kitDone(it), n = MANUAL.filter(m => d[m[0]]).length, imgs = it.images || [];
   return `<details class="kit" style="margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:10px 14px"><summary style="cursor:pointer;font-weight:600">Share kit for sites without auto-posting <span class="muted" style="font-weight:400">(${n}/${MANUAL.length} done)</span></summary>
-  <p class="muted" style="font-size:12.5px;margin:8px 0">These sites have no posting API. Copy the caption, download the photos, open the site and paste. Tick it when done so you know what is left.</p>
+  <p class="muted" style="font-size:12.5px;margin:8px 0">These sites have no posting API. Copy the caption, download the photos, open the site and paste. Tick it when done so you know what is left. Faster: the <a href="#" onclick="closeDrawer();go('settings');setTimeout(()=>{const e=document.getElementById('extcard');if(e)e.scrollIntoView({behavior:'smooth'})},300);return false" style="color:var(--acc)">Postify Helper extension</a> fills and posts for you.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><button class="btn sec sm" onclick="kitCopy()">${ic('copy', 15)}<span>Copy caption</span></button>${imgs.map((f, i) => `<a class="btn sec sm" href="${fileUrl(it, f)}" download="${esc(it.title)}-${i + 1}${f.slice(f.lastIndexOf('.'))}">${ic('down', 15)}<span>Photo ${i + 1}</span></a>`).join('')}</div>
   ${MANUAL.map(([k, l, u, h]) => `<div class="kvrow" style="align-items:center"><label class="sw" style="margin:0;flex:1"><input type="checkbox" ${d[k] ? 'checked' : ''} onchange="kitTick('${k}',this.checked)"><span></span>${l}</label><span class="muted" style="font-size:12px;width:auto">${h}</span><a class="btn ghost sm" href="${u}" target="_blank" rel="noopener" onclick="kitCopy(true)">Open</a></div>`).join('')}</details>`;
 }
