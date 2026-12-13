@@ -91,7 +91,8 @@ const MANUAL = [
   ['quora', 'Quora', 'https://www.quora.com/', 'Answer a related question with a photo'],
 ];
 const kitKey = it => 'kit:' + it.name.slice(16);
-const kitDone = it => { try { return JSON.parse(localStorage.getItem(kitKey(it)) || '{}'); } catch (e) { return {}; } };
+const kitDone = it => { let loc = {}; try { loc = JSON.parse(localStorage.getItem(kitKey(it)) || '{}'); } catch (e) { }
+  return {...loc, ...Object.fromEntries(Object.keys(it.kit || {}).map(k => [k, true]))}; };   // ticks saved in Postify, also set by the Postify Helper extension
 
 function shareKitHTML(it) {
   if (it.bucket === 'failed') return '';
@@ -102,7 +103,8 @@ function shareKitHTML(it) {
   ${MANUAL.map(([k, l, u, h]) => `<div class="kvrow" style="align-items:center"><label class="sw" style="margin:0;flex:1"><input type="checkbox" ${d[k] ? 'checked' : ''} onchange="kitTick('${k}',this.checked)"><span></span>${l}</label><span class="muted" style="font-size:12px;width:auto">${h}</span><a class="btn ghost sm" href="${u}" target="_blank" rel="noopener" onclick="kitCopy(true)">Open</a></div>`).join('')}</details>`;
 }
 window.kitCopy = quiet => { const it = cur.it; navigator.clipboard.writeText(((it.caption || '') + '\n\n' + (it.hashtags || '')).trim()); if (!quiet) toast('Caption copied'); };
-window.kitTick = (k, on) => { const it = cur.it, d = kitDone(it); d[k] = on; localStorage.setItem(kitKey(it), JSON.stringify(d)); };
+window.kitTick = async (k, on) => { const it = cur.it; localStorage.removeItem(kitKey(it));
+  try { const j = await api('/api/kit', {bucket: it.bucket, name: it.name, site: k, done: on, how: 'manual'}); it.kit = j.kit; } catch (e) { toast(e.message, 'err'); } };
 
 /* ---------- newsletter builder ---------- */
 const NL_TPL = {

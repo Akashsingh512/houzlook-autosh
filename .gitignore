@@ -7,3 +7,4 @@ queue/_uploading_*/
 Applications/
 .activity.jsonl
 .tmp_server.log
+ext_recipes.json

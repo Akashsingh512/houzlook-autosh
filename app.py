@@ -86,6 +86,7 @@ def describe(bucket, folder: Path):
     meta = read_meta(folder)
     d["platforms"] = meta.get("platforms") or settings().get("default_platforms", ["instagram", "facebook"])
     d["done"] = meta.get("done", {})
+    d["kit"] = meta.get("kit", {})   # sites without an API, ticked by hand or by the Postify Helper extension
     if bucket == "queue" and when:
         late = (now_local() - when).total_seconds() / 60
         g = settings()["late_grace_minutes"]
@@ -1230,6 +1231,7 @@ def plat_save(d):
 
 # ---------------------------------------------------------------- newsletter images (kept in the repo so emails can show them)
 NL_DIR = BASE / "newsletter" / "assets"
+EXT_FILE = BASE / "ext_recipes.json"   # steps the Postify Helper extension learned per site (Teach mode)
 
 
 def nl_store(data: bytes, hint="img"):
@@ -1347,6 +1349,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, page.encode(), "text/html; charset=utf-8")
             if u.path == "/api/state":
                 return self.send(200, state())
+            if u.path == "/api/ext/recipes":
+                return self.send(200, json.loads(EXT_FILE.read_text(encoding="utf-8")) if EXT_FILE.exists() else {})
             if u.path == "/api/github":
                 return self.send(200, github_status())
             if u.path == "/api/activity":
@@ -1500,6 +1504,26 @@ class H(BaseHTTPRequestHandler):
             if u.path in ("/api/linkedin_save", "/api/youtube_save"):
                 ok, msg, info = save_extra(self.json_in(), u.path.split("/")[-1][:-5])
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
+            if u.path == "/api/ext/recipes":   # Postify Helper extension: what it learned on each site
+                d = self.json_in()
+                EXT_FILE.write_text(json.dumps(d.get("recipes", {}), indent=2), encoding="utf-8")
+                return self.send(200, {"ok": True})
+            if u.path == "/api/kit":   # mark a post as done (or not) on a site without an API
+                d = self.json_in()
+                f = BUCKETS[d["bucket"]] / safe_name(d["name"])
+                with QLOCK:
+                    meta = read_meta(f)
+                    kit = meta.get("kit", {})
+                    if d.get("done"):
+                        kit[d["site"]] = d.get("how") or now_local().strftime("%Y-%m-%d %H:%M")
+                    else:
+                        kit.pop(d["site"], None)
+                    meta["kit"] = kit
+                    write_meta(f, meta)
+                if d.get("done") and d.get("how", "").startswith("auto"):
+                    log_event("post", f"Postify Helper posted {d['name'][16:]} to {d['site']}", "ok")
+                schedule_push()
+                return self.send(200, {"ok": True, "kit": kit})
             if u.path == "/api/plat_save":
                 ok, msg, info = plat_save(self.json_in())
                 return self.send(200, {"ok": ok, "message": msg, "info": info})
@@ -1535,6 +1559,14 @@ if __name__ == "__main__":
     log_event("app", "Dashboard started")
     threading.Thread(target=inbox_loop, daemon=True).start()
     threading.Thread(target=trigger_loop, daemon=True).start()
+    try:   # also answer on the IPv6 loopback, so "localhost:8765" reaches this dashboard and not another app on the same port
+        import socket
+        class H6(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+        srv6 = H6(("::1", 8765), H)
+        threading.Thread(target=srv6.serve_forever, daemon=True).start()
+    except OSError:
+        pass
     if "--background" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
     srv.serve_forever()
