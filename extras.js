@@ -6,9 +6,10 @@ const XREDIR = k => `http://127.0.0.1:8777/oauth/${k}`;
 const XPL = {
   pinterest: {title: 'Connect Pinterest', signin: 'Sign in with Pinterest',
     sub: 'Every pin links back to your website, so it brings visitors for months. Needs a Pinterest business account.',
-    fields: [['client_id', 'App ID', 'text'], ['client_secret', 'App secret', 'password'], ['board', 'Board name or ID (optional, a new "Houzlook Interiors" board is made if you have none)', 'text']],
+    fields: [['client_id', 'App ID', 'text'], ['client_secret', 'App secret (shown once Pinterest approves trial access)', 'password'], ['board', 'Board name or ID (optional, a new "Houzlook Interiors" board is made if you have none)', 'text'],
+      ['token', 'Or paste an access token (from Generate token on the app page)', 'password'], ['env', 'Token environment', 'select', [['production', 'Production'], ['sandbox', 'Sandbox (test only, pins are not public)']]]],
     steps: ['Go to <b>developers.pinterest.com</b>, My apps, Connect app.', `In the app, add this redirect URI: <span class="mono">${XREDIR('pinterest')}</span>`,
-      'Paste the App ID and App secret here and press Sign in.', 'New apps start on <b>Trial access</b>. If pins fail with an access error, request <b>Standard access</b> on the app page.']},
+      '<b>Best:</b> paste the App ID and App secret and press Sign in. This stays signed in for a year.', '<b>While the app secret is not shown yet:</b> press Generate token on the app page, pick the same environment here, paste the token, and press Save pasted values. A pasted token cannot renew itself, so paste a new one when it expires.', 'New apps start on <b>Trial access</b>. If pins fail with an access error, request <b>Standard access</b> on the app page.']},
   tumblr: {title: 'Connect Tumblr', signin: 'Sign in with Tumblr',
     sub: 'Posts photos, carousels and videos to your Tumblr blog, with the hashtags as Tumblr tags.',
     fields: [['client_id', 'OAuth consumer key', 'text'], ['client_secret', 'Secret key', 'password'], ['blog', 'Blog name (optional, your main blog is used)', 'text']],
@@ -38,14 +39,16 @@ const XNOTE = {threads: 'Threads shows the first 500 characters of your caption 
   reddit: 'Reddit uses the first line as the post title. Videos are skipped there.',
   flickr: 'Flickr uploads each photo separately.', youtube: 'YouTube takes videos only.'};
 
-function xState(k) { const s = (CONN && CONN.secrets) || {}; return (XSTATE[k] || []).every(n => s[n]) ? 'ok' : 'off'; }
+function xState(k) { const s = (CONN && CONN.secrets) || {};
+  if (k === 'pinterest') return (s.PINTEREST_REFRESH_TOKEN || s.PINTEREST_ACCESS_TOKEN) && s.PINTEREST_BOARD_ID ? 'ok' : 'off';
+  return (XSTATE[k] || []).every(n => s[n]) ? 'ok' : 'off'; }
 
 function xCardsHTML() {
   return Object.entries(XPL).map(([k, c]) => {
     const st = xState(k);
     return `<section class="card" id="x_${k}"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h3>${c.title}</h3>${st === 'ok' ? '<span class="pill p-posted">Connected</span>' : '<span class="pill p-failed">Not connected</span>'}</div>
   <p class="sub">${c.sub}</p><ol class="muted" style="font-size:13px;margin:0 0 6px 18px;padding:0">${c.steps.map(s => `<li style="margin:3px 0">${s}</li>`).join('')}</ol>
-  ${c.fields.map(([f, l, t]) => `<label for="x_${k}_${f}">${l}</label><input type="${t}" id="x_${k}_${f}" autocomplete="off" ${st === 'ok' && t === 'password' ? 'placeholder="Saved. Leave empty to keep it."' : ''}>`).join('')}
+  ${c.fields.map(([f, l, t, opts]) => `<label for="x_${k}_${f}">${l}</label>` + (t === 'select' ? `<select id="x_${k}_${f}">${opts.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>` : `<input type="${t}" id="x_${k}_${f}" autocomplete="off" ${st === 'ok' && t === 'password' ? 'placeholder="Saved. Leave empty to keep it."' : ''}>`)).join('')}
   <div id="x_${k}_msg"></div><p>${c.signin ? `<button class="btn" onclick="xSignIn('${k}')">${c.signin}</button> <button class="btn sec" onclick="xSave('${k}')">Save pasted values</button>` : `<button class="btn" onclick="xSave('${k}')">Verify and save</button>`}</p>
   <p class="sub" style="margin:0">Stored as encrypted GitHub secrets. Empty boxes keep their current value.</p></section>`;
   }).join('') + `<section class="card"><h3>Keep Threads signed in</h3><p class="sub">The Threads token stops working after 60 days unless the publisher can renew it. Give it a GitHub token that can only change this repository's secrets.</p>

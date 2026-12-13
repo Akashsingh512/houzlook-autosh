@@ -303,7 +303,9 @@ def post_youtube(kind, media, body, tags, privacy="public"):
 WEBSITE = CONFIG.get("website_url", "https://www.houzlook.com")
 PIN_ID, PIN_SECRET = conf("pinterest_app_id", "PINTEREST_APP_ID"), conf("pinterest_app_secret", "PINTEREST_APP_SECRET")
 PIN_REFRESH, PIN_BOARD = conf("pinterest_refresh_token", "PINTEREST_REFRESH_TOKEN"), conf("pinterest_board_id", "PINTEREST_BOARD_ID")
-PIN_API = CONFIG.get("pinterest_api", "https://api.pinterest.com/v5")
+PIN_ACCESS = conf("pinterest_access_token", "PINTEREST_ACCESS_TOKEN")
+PIN_API = ("https://api-sandbox.pinterest.com/v5" if (conf("pinterest_env", "PINTEREST_ENV") or "").lower() == "sandbox"
+           else CONFIG.get("pinterest_api", "https://api.pinterest.com/v5"))
 TU_CK, TU_CS = conf("tumblr_consumer_key", "TUMBLR_CONSUMER_KEY"), conf("tumblr_consumer_secret", "TUMBLR_CONSUMER_SECRET")
 TU_TOK, TU_TS = conf("tumblr_token", "TUMBLR_TOKEN"), conf("tumblr_token_secret", "TUMBLR_TOKEN_SECRET")
 TU_BLOG = conf("tumblr_blog", "TUMBLR_BLOG")
@@ -364,9 +366,13 @@ def need(ok, what):
 
 # ---------------------------------------------------------------- Pinterest (API v5)
 def pin_token():
+    if not (PIN_REFRESH and PIN_ID and PIN_SECRET):   # pasted access token (no app secret yet)
+        if PIN_ACCESS:
+            return PIN_ACCESS
+        raise RuntimeError("Pinterest is not connected (Settings, Connect Pinterest)")
     import base64
     basic = base64.b64encode(f"{PIN_ID}:{PIN_SECRET}".encode()).decode()
-    r = requests.post(f"{PIN_API}/oauth/token", headers={"Authorization": f"Basic {basic}"},
+    r = requests.post("https://api.pinterest.com/v5/oauth/token", headers={"Authorization": f"Basic {basic}"},
                       data={"grant_type": "refresh_token", "refresh_token": PIN_REFRESH}, timeout=60)
     j = r.json()
     if r.status_code >= 400 or "access_token" not in j:
@@ -383,7 +389,7 @@ def pin_call(tok, method, path, **kw):
 
 
 def post_pinterest(kind, media, urls, body, tags):
-    need(PIN_ID and PIN_SECRET and PIN_REFRESH and PIN_BOARD, "Pinterest")
+    need((PIN_REFRESH or PIN_ACCESS) and PIN_BOARD, "Pinterest")
     tok = pin_token()
     desc = clip(body + ("\n\n" + " ".join("#" + t for t in tag_words(tags, 8)) if tags else ""), 500)
     pin = {"board_id": PIN_BOARD, "title": title_of(body), "description": desc, "link": WEBSITE,
@@ -559,7 +565,7 @@ def extra_checks():
     """Quick sign-in test for each extra platform that has credentials. Returns (summary, problems)."""
     out, probs = {}, []
     tests = []
-    if PIN_REFRESH:
+    if PIN_REFRESH or PIN_ACCESS:
         tests.append(("pinterest", lambda: pin_call(pin_token(), "GET", "user_account").get("username")))
     if BS_HANDLE and BS_PASS:
         tests.append(("bluesky", lambda: bs_call("com.atproto.server.createSession",

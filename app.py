@@ -808,7 +808,7 @@ def gh(*args, inp=None):
 SECRET_NAMES = ["META_ACCESS_TOKEN", "IG_USER_ID", "FB_PAGE_ID", "THREADS_ACCESS_TOKEN", "THREADS_USER_ID",
                 "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET", "LINKEDIN_ACCESS_TOKEN", "LINKEDIN_ORG_ID",
                 "YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN", "GH_ADMIN_TOKEN",
-                "PINTEREST_APP_ID", "PINTEREST_APP_SECRET", "PINTEREST_REFRESH_TOKEN", "PINTEREST_BOARD_ID",
+                "PINTEREST_APP_ID", "PINTEREST_APP_SECRET", "PINTEREST_REFRESH_TOKEN", "PINTEREST_BOARD_ID", "PINTEREST_ACCESS_TOKEN", "PINTEREST_ENV",
                 "TUMBLR_CONSUMER_KEY", "TUMBLR_CONSUMER_SECRET", "TUMBLR_TOKEN", "TUMBLR_TOKEN_SECRET", "TUMBLR_BLOG",
                 "BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD", "FLICKR_KEY", "FLICKR_SECRET", "FLICKR_TOKEN", "FLICKR_TOKEN_SECRET",
                 "REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USERNAME", "REDDIT_PASSWORD", "REDDIT_SUBREDDIT"]
@@ -1066,17 +1066,17 @@ def http_json(url, data=None, headers=None, method=None):
         raise ValueError(f"{e.code}: {msg}")
 
 
-def pinterest_board(access_token, wanted=""):
+def pinterest_board(access_token, wanted="", base="https://api.pinterest.com/v5"):
     """Use the board named `wanted` (or the first board). If there are no boards, create one."""
     h = {"Authorization": f"Bearer {access_token}"}
-    boards = http_json("https://api.pinterest.com/v5/boards?page_size=100", headers=h).get("items", [])
+    boards = http_json(f"{base}/boards?page_size=100", headers=h).get("items", [])
     for b in boards:
         if wanted and (b["name"].lower() == wanted.lower() or b["id"] == wanted):
             return b["id"], b["name"]
     if boards and not wanted:
         return boards[0]["id"], boards[0]["name"]
     name = wanted or "Houzlook Interiors"
-    b = http_json("https://api.pinterest.com/v5/boards", {"name": name, "description": "Interior design projects by Houzlook",
+    b = http_json(f"{base}/boards", {"name": name, "description": "Interior design projects by Houzlook",
                                                             "privacy": "PUBLIC"}, h)
     return b["id"], b["name"]
 
@@ -1160,7 +1160,8 @@ def store_secrets(vals, note):
 
 
 PLAT_FIELDS = {
-    "pinterest": {"client_id": "PINTEREST_APP_ID", "client_secret": "PINTEREST_APP_SECRET", "board": "PINTEREST_BOARD_ID"},
+    "pinterest": {"client_id": "PINTEREST_APP_ID", "client_secret": "PINTEREST_APP_SECRET", "board": "PINTEREST_BOARD_ID",
+                  "token": "PINTEREST_ACCESS_TOKEN", "env": "PINTEREST_ENV"},
     "tumblr": {"client_id": "TUMBLR_CONSUMER_KEY", "client_secret": "TUMBLR_CONSUMER_SECRET", "token": "TUMBLR_TOKEN",
                "token_secret": "TUMBLR_TOKEN_SECRET", "blog": "TUMBLR_BLOG"},
     "bluesky": {"handle": "BLUESKY_HANDLE", "password": "BLUESKY_APP_PASSWORD"},
@@ -1205,6 +1206,18 @@ def plat_save(d):
                 return False, f"Reddit refused the sign-in: {tok.get('error', tok)}. Accounts with two-step login cannot be used.", {}
             me = http_json("https://oauth.reddit.com/api/v1/me", headers={"Authorization": "bearer " + tok["access_token"], "User-Agent": ua})
             info["reddit"] = "u/" + me.get("name", v["username"])
+        if kind == "pinterest" and v.get("token"):   # pasted access token: check it, then find or make the board
+            base = "https://api-sandbox.pinterest.com/v5" if v.get("env") == "sandbox" else "https://api.pinterest.com/v5"
+            h = {"Authorization": "Bearer " + v["token"]}
+            me = http_json(f"{base}/user_account", headers=h)
+            try:
+                v["board"], bname = pinterest_board(v["token"], v.get("board", ""), base)
+            except ValueError as e:
+                return False, (f"The token works (account {me.get('username')}), but it cannot read or create boards: {e}. "
+                               "Create a board on Pinterest first, or use a token with board access."), {}
+            info["pinterest"] = f"{me.get('username', 'account')} / board: {bname}" + (" (sandbox)" if v.get("env") == "sandbox" else "")
+        elif kind == "pinterest" and v.get("board") and not v["board"].isdigit():
+            return False, "Paste the board ID (a number), or paste an access token with the board name.", {}
         if kind == "reddit" and v.get("subreddit"):
             v["subreddit"] = re.sub(r"^/?r/", "", v["subreddit"])
         if kind == "tumblr" and v.get("blog"):
