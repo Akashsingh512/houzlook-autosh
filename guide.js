@@ -32,7 +32,7 @@ const GUIDE = () => [
   <ol>
    <li>Ask the repo owner to add your GitHub account: repo → <b>Settings → Collaborators → Add people</b> (Write access). Accept the e-mail invitation.</li>
    <li>Get the project onto this PC: <code>gh repo clone ${REPO()}</code> ${CP('gh repo clone ' + REPO())}</li>
-   <li>Open the project folder and double-click <b>Open Dashboard.bat</b>. The dashboard opens at <code>http://127.0.0.1:8765</code>.</li>
+   <li>Open the project folder and double-click <b>Open Dashboard.bat</b>. The dashboard opens at <code>http://127.0.0.1:8777</code>.</li>
    <li>Go to <b>Settings</b>. The <b>GitHub</b> card must show <b>Connected</b> and <b>${REPO()}</b>. This step is detected automatically.</li>
   </ol>
   <p class="muted"><b>Why is the repo public?</b> Meta downloads your photos/videos from GitHub's public link. Media is deleted from the repo right after it is posted, but until then anyone with the link could see it — don't queue anything confidential far in advance.</p>
@@ -161,7 +161,7 @@ const GUIDE = () => [
    <li><b>Make this app only for the company Page.</b> LinkedIn only allows the Community Management API on an app that has <b>no other product</b>. Do not add “Share on LinkedIn” or “Sign In with LinkedIn” here. If the button is grey with “must be the only product”, create a new separate app.</li>
    <li>App → <b>Products</b> → <b>Community Management API</b> → <b>Access request form</b>. If no form link shows, refresh the page. Fill every field (use case: scheduling our own marketing content to our own Page, used only by our team) and submit.</li>
    <li>Watch your business email. LinkedIn sends an <b>email verification from Microsoft Vetting Services</b>, may ask for company documents, and emails you the decision. Answer quickly, because this review can take days to weeks.</li>
-   <li>When approved, in the app's <b>Auth</b> tab add the redirect URL <code>http://127.0.0.1:8765/oauth/linkedin</code>. Then open <b>Settings → Connect LinkedIn</b>, fill Client ID, Client secret and Company Page ID, and press <b>Sign in with LinkedIn</b>. The token is saved by itself (about every 60 days you sign in again). This step is ticked automatically.</li>
+   <li>When approved, in the app's <b>Auth</b> tab add the redirect URL <code>http://127.0.0.1:8777/oauth/linkedin</code>. Then open <b>Settings → Connect LinkedIn</b>, fill Client ID, Client secret and Company Page ID, and press <b>Sign in with LinkedIn</b>. The token is saved by itself (about every 60 days you sign in again). This step is ticked automatically.</li>
   </ol>
   <p class="muted"><b>Personal profile instead?</b> “Share on LinkedIn” posts to a personal profile only (not the company Page) and is instant, but it must live in a different app from the Page app.</p>`},
 
@@ -172,7 +172,7 @@ const GUIDE = () => [
    <li><b>Google Auth Platform → Branding</b>: app name, support email, home page, <b>privacy policy link</b>, authorised domain, developer email. Save. (Without this, <b>Publish app</b> stays grey.)</li>
    <li><b>Audience</b>: user type <b>External</b>. Add every Google account that may sign in under <b>Test users</b>. Click <b>Publish app</b> so the sign-in does not expire every 7 days.</li>
    <li><b>Data Access → Add or remove scopes</b>: tick <code>https://www.googleapis.com/auth/youtube.upload</code>. It is a “sensitive” scope, so Google asks <b>how it is used</b>: say it uploads our own marketing videos to our own channel. A demo-video link (an unlisted YouTube screen recording, not the channel page) is only needed if you submit for verification.</li>
-   <li><b>Clients → Create client</b>: type <b>Web application</b> (not Desktop), redirect URI exactly <code>http://127.0.0.1:8765/oauth/youtube</code>, then <b>Create</b>. Copy the Client ID and Client secret. A new client can take 5 minutes to a few hours to start working.</li>
+   <li><b>Clients → Create client</b>: type <b>Web application</b> (not Desktop), redirect URI exactly <code>http://127.0.0.1:8777/oauth/youtube</code>, then <b>Create</b>. Copy the Client ID and Client secret. A new client can take 5 minutes to a few hours to start working.</li>
    <li>Dashboard → <b>Settings → Connect YouTube</b> → paste Client ID and Client secret → <b>Sign in with Google</b>. Sign in with the Google account that <b>owns or manages the YouTube channel</b> (and, while testing, is a listed test user). If asked, pick the right channel. On “Google hasn't verified this app” click <b>Advanced → Go to … (unsafe)</b>: that is normal for your own app.</li>
    <li><b>Videos only.</b> YouTube posts need a video. Images and carousels are skipped for YouTube and still go to the other platforms.</li>
    <li><b>Public or private?</b> New API projects can only upload <b>private</b> videos until Google audits them. Until then, press Publish in YouTube Studio. To lift this, apply with the YouTube API Services Audit and Quota Extension form: support.google.com/youtube/contact/yt_api_form</li>
@@ -181,7 +181,7 @@ const GUIDE = () => [
  {id:'trouble', ref:true, title:'14 · Troubleshooting', html:`
   <table class="gt">
    <tr><th>Problem</th><th>What it means / fix</th></tr>
-   <tr><td>YouTube or LinkedIn sign-in says <b>redirect_uri_mismatch</b> / “does not match”</td><td>The redirect URL saved at Google or LinkedIn is not exactly <code>http://127.0.0.1:8765/oauth/youtube</code> (or <code>/oauth/linkedin</code>). Look for a missing letter, a trailing space, or https instead of http.</td></tr>
+   <tr><td>YouTube or LinkedIn sign-in says <b>redirect_uri_mismatch</b> / “does not match”</td><td>The redirect URL saved at Google or LinkedIn is not exactly <code>http://127.0.0.1:8777/oauth/youtube</code> (or <code>/oauth/linkedin</code>). Look for a missing letter, a trailing space, or https instead of http.</td></tr>
    <tr><td>LinkedIn sign-in says <b>scope is not valid</b></td><td>LinkedIn has not approved the Community Management API for that app yet. The Auth tab must list <code>w_organization_social</code> first.</td></tr>
    <tr><td>LinkedIn button “Request access” is grey, “must be the only product”</td><td>That app already has another product. Create a new app used only for the company Page.</td></tr>
    <tr><td>Google says <b>no refresh token</b></td><td>Remove the app at myaccount.google.com/permissions and sign in again.</td></tr>

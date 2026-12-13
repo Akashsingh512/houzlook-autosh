@@ -88,7 +88,7 @@ else { Ok "Meta credentials are already saved in GitHub" }
 
 Write-Host "`nSetup complete." -ForegroundColor Green
 if (-not $NoStart) {
-    $up = $false; try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:8765/api/github; $up = $true } catch {}
-    if ($up) { Start-Process "http://127.0.0.1:8765"; Write-Host "The dashboard was already running. Opened it in your browser." }
-    else { Write-Host "Starting the dashboard (http://127.0.0.1:8765) ..."; & python app.py }
+    $up = $false; try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:8777/api/github; $up = $true } catch {}
+    if ($up) { Start-Process "http://127.0.0.1:8777"; Write-Host "The dashboard was already running. Opened it in your browser." }
+    else { Write-Host "Starting the dashboard (http://127.0.0.1:8777) ..."; & python app.py }
 }
