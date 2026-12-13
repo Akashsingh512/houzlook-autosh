@@ -1,5 +1,5 @@
 """
-Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8777)
+Dashboard for the auto-poster.   Run:  python app.py   (opens http://127.0.0.1:8765)
 Creates/edits/deletes folders in ./queue, shows posted/failed, pushes to GitHub.
 """
 from collections import deque
@@ -950,7 +950,7 @@ OAUTH_CFG = {
 
 
 def oauth_redirect(kind):
-    return f"http://127.0.0.1:8777/oauth/{kind}"
+    return f"http://127.0.0.1:8765/oauth/{kind}"
 
 
 def oauth_start(d, kind):
@@ -1524,17 +1524,17 @@ if __name__ == "__main__":
     for p in BUCKETS.values():
         p.mkdir(exist_ok=True)
     try:
-        srv = ThreadingHTTPServer(("127.0.0.1", 8777), H)
+        srv = ThreadingHTTPServer(("127.0.0.1", 8765), H)
     except OSError:
-        print("The dashboard is already running at http://127.0.0.1:8777")
+        print("The dashboard is already running at http://127.0.0.1:8765")
         if "--background" not in sys.argv:
-            webbrowser.open("http://127.0.0.1:8777")
+            webbrowser.open("http://127.0.0.1:8765")
         sys.exit(0)
-    print("Dashboard running at http://127.0.0.1:8777   (Ctrl+C to stop)")
+    print("Dashboard running at http://127.0.0.1:8765   (Ctrl+C to stop)")
     load_events()
     log_event("app", "Dashboard started")
     threading.Thread(target=inbox_loop, daemon=True).start()
     threading.Thread(target=trigger_loop, daemon=True).start()
     if "--background" not in sys.argv:
-        threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8777")).start()
+        threading.Timer(0.8, lambda: webbrowser.open("http://127.0.0.1:8765")).start()
     srv.serve_forever()

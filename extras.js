@@ -2,7 +2,7 @@
    platforms without an API, and the email Newsletter builder. Loaded by ui.html; uses its helpers ($, api, ic, esc, toast, S). */
 
 /* ---------- platform connection cards ---------- */
-const XREDIR = k => `http://127.0.0.1:8777/oauth/${k}`;
+const XREDIR = k => `http://127.0.0.1:8765/oauth/${k}`;
 const XPL = {
   pinterest: {title: 'Connect Pinterest', signin: 'Sign in with Pinterest',
     sub: 'Every pin links back to your website, so it brings visitors for months. Needs a Pinterest business account.',
@@ -28,7 +28,7 @@ const XPL = {
     sub: 'Photo and gallery posts. Leave Subreddit empty to post on your own Reddit profile, which is the safe choice. Most subreddits ban promotion and remove automated posts.',
     fields: [['client_id', 'Client ID (the code under the app name)', 'text'], ['client_secret', 'Secret', 'password'], ['username', 'Reddit username', 'text'],
       ['password', 'Reddit password', 'password'], ['subreddit', 'Subreddit (optional, without r/)', 'text']],
-    steps: ['Go to <b>reddit.com/prefs/apps</b>, create another app, type <b>script</b>, redirect URI <span class="mono">http://127.0.0.1:8777</span>.',
+    steps: ['Go to <b>reddit.com/prefs/apps</b>, create another app, type <b>script</b>, redirect URI <span class="mono">http://127.0.0.1:8765</span>.',
       'If Reddit asks you to request API access, submit that form first.', 'Accounts with two-step login cannot be used. Use a separate brand account.', 'Fill everything in and press Save. It signs in once to check.']},
 };
 const XSTATE = {pinterest: ['PINTEREST_REFRESH_TOKEN', 'PINTEREST_BOARD_ID'], tumblr: ['TUMBLR_TOKEN', 'TUMBLR_BLOG'], bluesky: ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD'],

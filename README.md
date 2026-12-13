@@ -6,7 +6,7 @@ Schedule posts once and they publish by themselves to Instagram, Facebook and Th
 
 1. Double-click **`Setup.bat`** (or run `powershell -ExecutionPolicy Bypass -File setup.ps1`).
 2. It checks and installs Python, Git and the GitHub CLI (using winget), installs the Python packages, signs you in to GitHub (a browser window opens), connects this folder to the repo, creates the `Inbox`, `queue`, `posted` and `failed` folders, offers to start the dashboard with Windows, and tells you which credentials are still missing.
-3. The dashboard opens at http://127.0.0.1:8777. Follow the **Setup guide** tab for the Meta credentials. Steps that are already satisfied are ticked automatically.
+3. The dashboard opens at http://127.0.0.1:8765. Follow the **Setup guide** tab for the Meta credentials. Steps that are already satisfied are ticked automatically.
 
 You can run `Setup.bat` again at any time. It is safe to repeat.
 
