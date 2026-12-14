@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-12-13 19:35",
+  "checked_at": "2026-12-14 07:35",
   "ok": true,
   "problems": [],
   "token": {
@@ -23,5 +23,6 @@
     "refreshed_at": null,
     "auto_refresh": false,
     "note": "Add the GH_ADMIN_TOKEN secret so this token renews itself. Otherwise it expires after 60 days."
-  }
+  },
+  "extra": {}
 }
