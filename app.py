@@ -1359,6 +1359,17 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, guide_status())
             if u.path == "/api/connection":
                 return self.send(200, connection(q.get("refresh") == "1"))
+            if u.path == "/sw.js":   # another app (CloudMount) once ran a web app on this address; replace its helper with one that removes itself
+                js = (b"self.addEventListener('install',()=>self.skipWaiting());"
+                      b"self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k))))"
+                      b".then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url)))));")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(js)))
+                self.end_headers()
+                self.wfile.write(js)
+                return
             if u.path == "/extension.zip":   # Postify Helper browser extension, zipped for download
                 import zipfile
                 buf = io.BytesIO()
