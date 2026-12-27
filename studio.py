@@ -3,7 +3,7 @@ Create: one topic becomes an image, a carousel or a Reel in the brand's own look
 The words come from Claude Code on this PC, the designs are HTML (studio/design.js), so there is nothing to pay per post.
 Everything here is private to this PC (studio_data/, not sent to GitHub) until a post is approved.
 """
-import io, json, os, queue, re, shutil, subprocess, tempfile, threading, time, uuid
+import base64, io, json, os, queue, re, shutil, subprocess, tempfile, threading, time, urllib.error, urllib.request, uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -13,6 +13,8 @@ LOCK = threading.RLock()
 JOBS = queue.Queue()
 BUSY = {}           # draft id or "plan:<brand>" -> {"what", "p"}
 NOTES = {}          # brand id -> last planning error
+WANTED = {}         # the slide that is waiting for a picture from the browser: {"id", "i", "head", "prompt", "t"}
+CF = "https://api.cloudflare.com/client/v4/accounts/"
 ID = re.compile(r"[a-f0-9]{10}")
 FILE = re.compile(r"[a-f0-9]{12}\.jpg")
 FORMATS, LOOKS = ("image", "carousel", "reel"), ("editorial", "bold", "night")
@@ -105,7 +107,7 @@ def clean_slides(raw, b, fmt):
         lay = s.get("layout") if s.get("layout") in LAYOUTS else "point"
         side = lambda x: {"title": txt((x or {}).get("title"), 30), "items": [t for t in (txt(i, 70) for i in ((x or {}).get("items") or [])[:4]) if t]} if isinstance(x, dict) else None
         o = {"layout": lay, "kicker": txt(s.get("kicker"), 60), "head": txt(s.get("head"), 120), "text": txt(s.get("text"), 260),
-             "icon": s.get("icon") if s.get("icon") in ICONS else "sparkles", "photo": s.get("photo") if s.get("photo") in photos else "",
+             "icon": s.get("icon") if s.get("icon") in ICONS else "sparkles", "photo": s.get("photo") if s.get("photo") in photos else "", "pic": txt(s.get("pic"), 500),
              "n": int(s["n"]) if str(s.get("n") or "").isdigit() and 0 < int(s["n"]) < 100 else 0}
         if lay == "list":
             o["items"] = [t for t in (txt(i, 90) for i in (s.get("items") or [])[:6]) if t]
@@ -137,8 +139,9 @@ def clean_brand(d, old):
     for k, ok in (("font", FONTS), ("look", LOOKS), ("music", MUSIC)):
         if d.get(k) in ok:
             b[k] = d[k]
-    if "logo_has_name" in d:
-        b["logo_has_name"] = bool(d["logo_has_name"])
+    for k in ("logo_has_name", "auto_photos"):
+        if k in d:
+            b[k] = bool(d[k])
     return b
 
 
@@ -206,7 +209,7 @@ def set_logo(bid, raw):
         return b
 
 
-def add_photo(bid, raw, name):
+def add_photo(bid, raw, name, ai=False):
     im = open_image(raw).convert("RGB")
     im.thumbnail((2200, 2200))
     f = uuid.uuid4().hex[:12] + ".jpg"
@@ -215,7 +218,7 @@ def add_photo(bid, raw, name):
         if len(b["photos"]) >= 60:
             raise ValueError("A brand can hold 60 photos. Remove some first.")
         im.save(bdir(bid) / "photos" / f, quality=90)
-        b["photos"].append({"f": f, "name": txt(name, 80)})
+        b["photos"].append({"f": f, "name": txt(name, 80), **({"ai": True} if ai else {})})
         _write(bdir(bid) / "brand.json", b)
         return b
 
@@ -291,8 +294,9 @@ def write(ids, ask=""):
     ds = [draft(i) for i in ids]
     b = brand(ds[0]["brand"])
     sheet, ph = sheet_of(b)
+    fake = [str(i + 1) for i, p in enumerate(ph) if p.get("ai")]
     pics = ("Real photos from this brand are in photos.jpg, each with a number in its corner. Look at it with the Read tool. When a photo truly fits a slide, set \"photo\" to its number. "
-            "Do not use the same photo twice in one post, do not force a photo that does not fit, and never describe something as this brand's finished project unless the photo clearly shows it.") if ph else 'There are no photos, so set "photo" to 0.'
+            "Do not use the same photo twice in one post, do not force a photo that does not fit, and never describe something as this brand's finished project unless the photo clearly shows it." + (f" Photos {', '.join(fake)} were made by AI: use them only as a mood picture, never as this brand's work." if fake else "")) if ph else 'There are no photos, so set "photo" to 0.'
     before = ""
     if ask and ds[0]["slides"]:
         cur = [{k: v for k, v in s.items() if k != "photo"} for s in ds[0]["slides"]]
@@ -307,10 +311,11 @@ Topic: {ds[0]["topic"]}{note}
 
 {pics}
 
-Each slide is an object: {{"layout", "kicker", "head", "text", "icon", "photo", "n"}}
+Each slide is an object: {{"layout", "kicker", "head", "text", "icon", "photo", "pic", "n"}}
 - layout "cover": head up to 8 words, text up to 14 words. "point": head up to 6 words, text up to 22 words. "list": head plus "items", 3 to 5 lines of up to 7 words each.
   "compare": head plus "left" and "right", each {{"title": 1 or 2 words, "items": 2 or 3 lines of up to 7 words}}; the right side is the better choice. "end": head up to 7 words, text up to 14 words, "cta" 2 to 4 words for the button.
 - kicker is an optional few words above the head. Leave it "" unless it adds something.
+- pic: for the cover and for the two to four "point" slides that gain most from a photo and have none: one sentence describing one realistic photo (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
 - icon is one of: {", ".join(ICONS)}
 Caption: a strong first line, two to four short lines that add something the slides do not say, and a simple call to action. Hashtags: 8 to 12, relevant, as one string.
 
@@ -329,6 +334,10 @@ Reply with ONLY one JSON object with these keys:
             if slides:
                 d.update(slides=slides, caption=str(got.get("caption") or "").strip()[:2000], hashtags=clean_tags(f"{b['tags']} {clean_tags(got.get('hashtags'))}"), status="draft", error="", rev=d["rev"] + 1)
                 clear_files(d["id"])
+                items = [{"i": i, "prompt": s["pic"]} for i, s in enumerate(slides) if s["pic"] and not s["photo"] and s["layout"] in ("cover", "point")]
+                if b.get("auto_photos") and keys() and items and not ask:
+                    d["status"] = "writing"
+                    JOBS.put(("photo", d["id"], items))
             else:
                 d.update(status="draft" if d["slides"] else "idea", error="The answer had no slides in it. Try again.")
             save(d)
@@ -361,6 +370,91 @@ Reply with ONLY: {{"posts": [{{"format": "...", "topic": "...", "note": "one lin
     with LOCK:
         for x, p in zip(days, posts):
             new_draft(b, p.get("format") if p.get("format") in want else want[0], txt(p["topic"], 200), f"{x:%Y-%m-%d}T{slot}", txt(p.get("note"), 400))
+
+
+# ---------------------------------------------------------------- AI photos (Cloudflare's free daily allowance)
+def keys():
+    f = DATA / "keys.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+
+
+def cf(path, k, data=None, ctype="application/json"):
+    r = urllib.request.Request(CF + k["account"] + path, data=data, headers={"Authorization": "Bearer " + k["token"], "Content-Type": ctype})
+    try:
+        with urllib.request.urlopen(r, timeout=90) as x:
+            raw, kind = x.read(30_000_000), x.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        why = e.read(3000).decode("utf-8", "replace")
+        if e.code in (401, 403) or '"code":10000' in why.replace(" ", ""):
+            raise ValueError("Cloudflare did not accept the key. Check the Account ID and that the key allows Workers AI.")
+        if e.code == 429 or "neurons" in why.lower():
+            raise ValueError("Today's free Cloudflare pictures are used up. They come back at 5:30 in the morning. Until then use ChatGPT or Gemini.")
+        m = re.search(r'"message"\s*:\s*"([^"]{1,160})', why)
+        raise ValueError(f"Cloudflare could not make this picture ({e.code}). " + (m[1] if m else ""))
+    except OSError:
+        raise ValueError("Cloudflare could not be reached. Check the internet connection.")
+    return raw if kind.startswith("image/") else json.loads(raw)
+
+
+def save_keys(d):
+    a, t = str(d.get("account") or "").strip().lower(), str(d.get("token") or "").strip()
+    if not re.fullmatch(r"[a-f0-9]{32}", a):
+        raise ValueError("The Account ID is 32 letters and numbers. Copy it again from Cloudflare.")
+    if not re.fullmatch(r"[\w-]{20,200}", t):
+        raise ValueError("That does not look like a Cloudflare key. Copy it again.")
+    k = {"account": a, "token": t}
+    cf("/ai/models/search?per_page=1", k)
+    _write(DATA / "keys.json", k)
+
+
+def ai_photo(prompt, w, h):
+    k = keys()
+    if not k:
+        raise ValueError("Connect the free Cloudflare AI first")
+    prompt = txt(prompt, 600).rstrip(". ") + ". Realistic photograph, natural light, sharp detail. No people, no text, no logo."
+    edge = "postify" + uuid.uuid4().hex
+    form = "".join(f'--{edge}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n' for n, v in (("prompt", prompt), ("width", w), ("height", h))) + f"--{edge}--\r\n"
+    tries = (("flux-2-klein-4b", form.encode(), "multipart/form-data; boundary=" + edge), ("flux-1-schnell", json.dumps({"prompt": prompt, "steps": 6}).encode(), "application/json"))
+    first = None
+    for model, body, ctype in tries:        # the second model steps in when the first one has a problem
+        try:
+            r = cf("/ai/run/@cf/black-forest-labs/" + model, k, body, ctype)
+            raw = r if isinstance(r, bytes) else base64.b64decode(((r.get("result") or {}).get("image") or "").split(",")[-1])
+            open_image(raw)
+            return raw
+        except ValueError as e:
+            first = first or e
+            if "did not accept" in str(e) or "used up" in str(e) or "reached" in str(e):
+                break
+    raise first
+
+
+def set_photo(i, n, head, f):
+    """Put photo f on slide n of draft i, if that slide is still the one it was made for."""
+    with LOCK:
+        d = draft(i)
+        s = d["slides"][n] if n < len(d["slides"]) else None
+        if not s or s["head"] != head or s["layout"] == "end":
+            return False
+        s["photo"] = f
+        d["rev"] += 1
+        d["error"] = ""
+        if d["status"] in ("ready", "scheduled"):
+            d["status"] = "draft"
+        save(d)
+        clear_files(i)
+        return True
+
+
+def photos_for(i, items):
+    d, done = draft(i), 0
+    for x in items:
+        BUSY[i] = {"what": "photo", "p": done / len(items)}
+        s = d["slides"][x["i"]]
+        size = (896, 1600) if d["format"] == "reel" else (1280, 848) if s["layout"] == "point" else (1024, 1280)
+        b = add_photo(d["brand"], ai_photo(x["prompt"], *size), s["head"].replace("*", ""), True)
+        set_photo(i, x["i"], s["head"], b["photos"][-1]["f"])
+        done += 1
 
 
 # ---------------------------------------------------------------- making the files
@@ -443,6 +537,13 @@ def worker():
                     for i in ids:
                         BUSY[i] = {"what": "writing", "p": 0}
                     write(ids, extra)
+            elif kind == "photo":
+                if (DATA / "drafts" / f"{arg}.json").exists():
+                    photos_for(arg, extra)
+                    with LOCK:
+                        d = draft(arg)
+                        d.update(status="draft", error="")
+                        save(d)
             elif (DATA / "drafts" / f"{arg}.json").exists():
                 make(arg, extra)
                 with LOCK:
@@ -497,7 +598,13 @@ def state():
                 d["when"] = f"{at['name'][:10]}T{at['name'][11:13]}:{at['name'][13:15]}"
         d["files"] = sorted(f.name for f in out_dir(d["id"]).iterdir()) if d["status"] != "making" and out_dir(d["id"]).exists() else []
         d["p"] = BUSY.get(d["id"], {}).get("p", 0)
-    return {"brands": brands(), "drafts": ds, "planning": [k[5:] for k in BUSY if k.startswith("plan:")], "notes": NOTES, "icons": [i for i in ICONS], "claude": bool(shutil.which("claude"))}
+        d["what"] = BUSY.get(d["id"], {}).get("what", "")
+    return {"brands": brands(), "drafts": ds, "planning": [k[5:] for k in BUSY if k.startswith("plan:")], "notes": NOTES, "icons": [i for i in ICONS], "claude": bool(shutil.which("claude")), "ai": bool(keys()), "wanted": WANTED.get("id")}
+
+
+def from_helper(h):
+    """The Postify Helper extension. Web pages cannot pretend to be an extension."""
+    return (h.headers.get("Origin") or "").startswith("chrome-extension://") and urlparse("//" + (h.headers.get("Host") or "")).hostname in ("127.0.0.1", "localhost")
 
 
 def local_only(h):
@@ -546,14 +653,35 @@ def start(ids, status):
 
 
 def post(h, u, q):
-    local_only(h)
     act = u.path.removeprefix("/api/studio/")
-    if act in ("logo", "photo"):
+    if act in ("ext_wanted", "ext_photo"):
+        if not from_helper(h):
+            raise ValueError("Not allowed from here")
+        if not WANTED or time.time() - WANTED["t"] > 3600:
+            if act == "ext_wanted":
+                return h.send(200, {})
+            raise ValueError("No slide is waiting for a picture. In Postify, open a post in Create and press ChatGPT or Gemini first.")
+        if act == "ext_wanted":
+            fill = not WANTED.get("typed")
+            WANTED["typed"] = True
+            return h.send(200, {"prompt": WANTED["prompt"] if fill else "", "t": WANTED["t"]})
+    else:
+        local_only(h)
+    if act in ("logo", "photo", "ext_photo"):
         size = int(h.headers.get("Content-Length", 0))
         if not 0 < size <= 40_000_000:
             raise ValueError("Pictures can be up to 40 MB")
         raw = h.rfile.read(size)
-        return h.send(200, set_logo(q.get("brand"), raw) if act == "logo" else add_photo(q.get("brand"), raw, q.get("name", "")))
+        if act == "ext_photo":
+            w = dict(WANTED)
+            x = draft(w["id"])
+            if x["status"] in ("writing", "making") or x["id"] in where():
+                raise ValueError("That post is busy or already scheduled")
+            b = add_photo(x["brand"], raw, w["head"].replace("*", ""), True)
+            put = set_photo(w["id"], w["i"], w["head"], b["photos"][-1]["f"])
+            WANTED.clear()
+            return h.send(200, {"ok": True, "placed": put})
+        return h.send(200, set_logo(q.get("brand"), raw) if act == "logo" else add_photo(q.get("brand"), raw, q.get("name", ""), q.get("ai") == "1"))
     d = h.json_in()
     if act == "brand":
         return h.send(200, save_brand(d))
@@ -659,6 +787,29 @@ def post(h, u, q):
                 x["approve"] = ap
             save(x)
         JOBS.put(("make", x["id"], base))
+        return h.send(200, {"ok": True})
+    if act == "ai_keys":
+        if d.get("remove"):
+            (DATA / "keys.json").unlink(missing_ok=True)
+        else:
+            save_keys(d)
+        return h.send(200, {"ok": True})
+    if act == "wanted":
+        WANTED.clear()
+        if d.get("id"):
+            x = draft(d["id"])
+            n = int(d["i"])
+            WANTED.update(id=x["id"], i=n, head=x["slides"][n]["head"], prompt=txt(d.get("prompt"), 700), t=time.time())
+        return h.send(200, {"ok": True})
+    if act == "ai_photo":
+        x = draft(d.get("id"))
+        items = [{"i": int(y["i"]), "prompt": txt(y.get("prompt"), 600)} for y in d.get("items", [])[:10]]
+        if not keys():
+            raise ValueError("Connect the free Cloudflare AI first")
+        if not items or any(not y["prompt"] or not 0 <= y["i"] < len(x["slides"]) for y in items):
+            raise ValueError("Describe the photo first")
+        start([x["id"]], "writing")
+        JOBS.put(("photo", x["id"], items))
         return h.send(200, {"ok": True})
     if act == "delete":
         with LOCK:

@@ -18,6 +18,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .cr-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}.cr-tabs button{min-width:36px;height:34px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--surface);color:var(--mut);cursor:pointer}.cr-tabs button.on{border-color:var(--acc);color:var(--tx);background:var(--raised)}
 .cr-play{display:flex;gap:12px;align-items:center;margin-top:12px}.cr-play input{padding:0;accent-color:var(--acc)}
 .cr-photos{display:flex;gap:9px;flex-wrap:wrap}.cr-ph{position:relative;width:74px;height:74px;border-radius:11px;border:2px solid transparent;background:var(--raised) center/cover;cursor:pointer;color:var(--mut);font-size:12px;padding:0}.cr-ph.on{border-color:var(--acc)}
+.cr-ph .ai{position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:700;color:#fff;background:rgba(0,0,0,.7);border-radius:5px;padding:0 5px;line-height:16px}
 .cr-ph .rm{position:absolute;right:4px;top:4px;width:22px;height:22px;border-radius:7px;border:0;background:rgba(0,0,0,.7);color:#fff;display:grid;place-items:center;cursor:pointer}
 .cr-icons{display:flex;gap:6px;flex-wrap:wrap}.cr-icons button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;display:grid;place-items:center;padding:0}.cr-icons button.on{border-color:var(--acc);color:var(--acc)}
 .cr-icons svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -25,7 +26,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .cr-ed textarea{min-height:74px}.cr-ed textarea.big{min-height:170px}.cr-sec{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
 </style>`);
 
-let CR = null, crBrand = localStorage.getItem('crBrand') || '', crView = 'board', crId = null, crSlide = 0, crFm = JSON.parse(localStorage.getItem('crFm') || '["carousel"]'), crTopic = '', crTimer = null, crD = null, crSaveT = null, crPlay = null, crSaving = Promise.resolve(), crForm = null;
+let CR = null, crBrand = localStorage.getItem('crBrand') || '', crView = 'board', crId = null, crSlide = 0, crFm = JSON.parse(localStorage.getItem('crFm') || '["carousel"]'), crTopic = '', crTimer = null, crD = null, crSaveT = null, crPlay = null, crSaving = Promise.resolve(), crForm = null, crWaitPic = null;
 const crB = () => CR.brands.find(b => b.id === crBrand) || CR.brands[0], crName = b => b.name.replace(/\*/g, '');
 const crBusy = d => d.status === 'writing' || d.status === 'making';
 const CF = { image: ['Image', 'image'], carousel: ['Carousel', 'layers'], reel: ['Reel', 'film'] }, CLOOK = { editorial: 'Editorial', bold: 'Bold', night: 'Night' };
@@ -46,12 +47,13 @@ function crDraw() {
 }
 /* while something is being written or made, look again every 1.5 s */
 function crWatch() {
-  clearTimeout(crTimer); if (!CR.drafts.some(crBusy) && !CR.planning.length) return;
+  clearTimeout(crTimer); if (!CR.drafts.some(crBusy) && !CR.planning.length && !crWaitPic) return;
   crTimer = setTimeout(async () => {
     if (tab !== 'create') return;
     const key = () => JSON.stringify([CR.drafts.map(d => [d.id, d.status, d.rev, d.error]), CR.planning, CR.notes]), was = key(), old = CR.drafts;
     try { await crLoad(); } catch { return crWatch(); }
     if (tab !== 'create') return;
+    if (crWaitPic && CR.wanted !== crWaitPic.id) crArrived();
     if (key() !== was) {
       const mine = CR.drafts.find(d => d.id === crId), before = old.find(d => d.id === crId);
       for (const d of CR.drafts) { const o = old.find(x => x.id === d.id); if (o && crBusy(o) && !crBusy(d)) d.error ? toast(d.error, 'err') : toast(`${d.topic.slice(0, 50)}: ${d.status === 'scheduled' ? 'approved and scheduled.' : d.status === 'ready' ? 'files are ready.' : 'written.'}`), d.status === 'scheduled' && load(); }
@@ -62,7 +64,7 @@ function crWatch() {
     crWatch();
   }, 1500);
 }
-const crProg = d => d.status === 'writing' ? 'Writing the words...' : d.p > 0 ? `Making the ${d.format === 'reel' ? 'video' : 'pictures'}: ${Math.round(d.p * 100)}%` : 'Waiting to start...';
+const crProg = d => d.what === 'photo' ? `Making photos: ${Math.round(d.p * 100)}%` : d.status === 'writing' ? 'Writing the words...' : d.p > 0 ? `Making the ${d.format === 'reel' ? 'video' : 'pictures'}: ${Math.round(d.p * 100)}%` : 'Waiting to start...';
 const crWaitBox = d => `<div class="cr-wait">${ic('refresh', 24)}<span data-prog="${d.id}">${crProg(d)}</span></div>`;
 
 /* ---------- board ---------- */
@@ -124,8 +126,9 @@ function crBrandForm() {
    <div class="grid2"><div><label for="b_font">Font</label><select id="b_font" data-k="font">${crOpts(CFONT, b.font)}</select></div><div><label for="b_look">Usual look</label><select id="b_look" data-k="look">${crOpts(CLOOK, b.look)}</select></div></div>
    <label for="b_music">Usual Reel music</label><select id="b_music" data-k="music">${crOpts(CMUS, b.music)}</select></section>
    <section class="card" style="margin-top:16px"><h3 style="margin-top:0">Your photos</h3><p class="muted" style="margin-top:0">Real photos of your work. They stay on this PC until you approve a post that uses them.</p>
-   <div class="cr-photos">${b.photos.map(p => `<div class="cr-ph" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" title="${esc(p.name)}"><button class="rm" aria-label="Remove photo" onclick="crPhDel('${p.f}')">${ic('x', 13)}</button></div>`).join('')}</div>
-   <button class="btn sec" style="margin-top:12px" onclick="$('#b_ph').click()" ${b.id ? '' : 'disabled'}>${ic('image', 16)}<span>${b.id ? 'Add photos' : 'Save the brand first, then add photos'}</span></button><input type="file" id="b_ph" accept="image/*" multiple hidden></section>
+   <div class="cr-photos">${b.photos.map(p => `<div class="cr-ph" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" title="${esc(p.name)}">${p.ai ? '<span class="ai">AI</span>' : ''}<button class="rm" aria-label="Remove photo" onclick="crPhDel('${p.f}')">${ic('x', 13)}</button></div>`).join('')}</div>
+   <button class="btn sec" style="margin-top:12px" onclick="$('#b_ph').click()" ${b.id ? '' : 'disabled'}>${ic('image', 16)}<span>${b.id ? 'Add photos' : 'Save the brand first, then add photos'}</span></button><input type="file" id="b_ph" accept="image/*" multiple hidden>
+   <div style="margin-top:18px"><label class="sw" style="margin:0"><input type="checkbox" id="b_auto" ${b.auto_photos && CR.ai ? 'checked' : ''} ${CR.ai ? '' : 'disabled'}><span></span>Make missing photos with AI when a post is written</label><p class="muted" style="margin:8px 0 10px">${CR.ai ? 'The free photo AI is connected.' : 'Connect the free photo AI first.'} AI photos are marked and never presented as your own work.</p><button class="btn ghost sm" onclick="crConnect()">${CR.ai ? 'Change connection' : 'Connect the free photo AI'}</button></div></section>
    <section class="card" style="margin-top:16px"><label class="sw" style="margin:0"><input type="checkbox" id="b_con" ${b.connected ? 'checked' : ''}><span></span>The social accounts connected to this Postify belong to this brand</label><p class="muted" style="margin:8px 0 0">Only one brand can have this. Posts for other brands can be downloaded, so they never go out on the wrong account.</p></section>
    <div class="cr-row" style="margin-top:18px"><button class="btn" id="b_save">${ic('check', 17)}<span>Save brand</span></button><span class="grow"></span>${b.id ? `<button class="btn ghost" id="b_del">${ic('trash', 16)}<span>Delete brand</span></button>` : ''}</div></div>
   <div class="cr-pv"><div class="pvh"><span>Preview</span></div><div class="cr-stage"><div id="b_pv"></div></div><div class="cr-stage" style="margin-top:14px"><div id="b_pv2"></div></div></div></div>`;
@@ -134,7 +137,7 @@ function crBrandForm() {
   show();
   document.querySelectorAll('[data-k]').forEach(e => e.oninput = () => { b[e.dataset.k] = e.value; show(); });
   document.querySelectorAll('[data-c]').forEach(e => e.oninput = () => { b.colors[e.dataset.c] = e.value; show(); });
-  $('#b_lhn').onchange = e => { b.logo_has_name = e.target.checked; show(); }; $('#b_con').onchange = e => b.connected = e.target.checked;
+  $('#b_lhn').onchange = e => { b.logo_has_name = e.target.checked; show(); }; $('#b_con').onchange = e => b.connected = e.target.checked; $('#b_auto').onchange = e => b.auto_photos = e.target.checked;
   $('#b_logo').onchange = e => { const f = e.target.files[0]; if (!f) return; b._file = f; const r = new FileReader(); r.onload = () => { b._logo = r.result; show(); }; r.readAsDataURL(f); };
   $('#b_ph').onchange = async e => { const fs = [...e.target.files]; let n = 0; for (const f of fs) { try { const r = await crUp('photo', b.id, f); b.photos = r.photos; n++; } catch (x) { toast(`${f.name}: ${x.message}`, 'err'); } } if (n) toast(`${n} photo${n > 1 ? 's' : ''} added.`); await crLoad(); if (crView === 'brand') crBrandForm(); };
   $('#b_save').onclick = async () => {
@@ -149,7 +152,43 @@ function crBrandForm() {
   if ($('#b_del')) $('#b_del').onclick = async () => { if (await ask('Delete ' + crName(b) + '?', 'This removes the brand, its photos and its drafts from this PC. Posts already in your schedule stay there.', 'Delete', true)) { crView = 'board'; crForm = null; crDo('brand_delete', { id: b.id }); } };
 }
 window.crPhDel = async f => { if (!await ask('Remove this photo?', 'Drafts that use it will lose the picture.', 'Remove', true)) return; try { const r = await api('/api/studio/photo_delete', { brand: crForm.id, f }); crForm.photos = r.photos; await crLoad(); crBrandForm(); } catch (e) { toast(e.message, 'err'); } };
-async function crUp(kind, id, f) { const r = await fetch(`/api/studio/${kind}?brand=${id}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
+async function crUp(kind, id, f, ai) { const r = await fetch(`/api/studio/${kind}?brand=${id}&ai=${ai ? 1 : 0}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
+
+/* ---------- new photos: ChatGPT or Gemini in the browser (you press Send), or the automatic one ---------- */
+const crPic = (d, s) => `${s.head} ${s.text || ''} (${d.topic})`.replace(/\*/g, '').trim(), crNeeds = s => !s.photo && ['cover', 'point'].includes(s.layout);
+const crShape = d => d.format === 'reel' ? 'vertical 9:16' : crD.slides[crSlide].layout === 'point' ? 'horizontal 3:2' : 'vertical 4:5';
+window.crWeb = async site => {
+  const d = crD, i = crSlide, what = $('#s_pic').value.trim(); if (!what) return toast('Describe the photo first.', 'err');
+  const text = `Create one image. ${what.replace(/[. ]+$/, '')}. Realistic photograph, natural light, ${crShape(d)} format. No people, no text, no logo.`;
+  navigator.clipboard?.writeText(text).catch(() => {});
+  d.slides[i].pic = what; d._dirty = true; const saved = crFlush().then(() => api('/api/studio/wanted', { id: d.id, i, prompt: text }));
+  window.open(site === 'Gemini' ? 'https://gemini.google.com/app' : 'https://chatgpt.com/', '_blank', 'noopener');
+  try { await saved; crWaitPic = { id: d.id, i, site }; CR.wanted = d.id; if (crD === d) crSlideForm(false); crWatch(); } catch (e) { toast(e.message, 'err'); }
+};
+window.crNoWait = () => { crWaitPic = null; api('/api/studio/wanted', {}).catch(() => {}); if (crView === 'edit' && $('#e_slide')) crSlideForm(false); };
+/* the helper has delivered: take over only the new photo, so nothing being typed is lost */
+function crArrived() {
+  const w = crWaitPic, d = CR.drafts.find(x => x.id === w.id), f = d?.slides[w.i]?.photo; crWaitPic = null;
+  if (crView === 'edit' && crD?.id === w.id && f && crD.slides[w.i]) { crD.slides[w.i].photo = f; crD.status = d.status; if ($('#e_slide')) { crSlideForm(false); crShow(); crBtns(); } toast('The picture is on your slide.'); } else if (f) toast('The picture was added.');
+}
+async function crTake(f) {
+  if (!f || !crD) return; const d = crD, i = crSlide, ai = !!crWaitPic;
+  try { const r = await crUp('photo', d.brand, f, ai); CR.brands = CR.brands.map(b => b.id === r.id ? r : b); d.slides[i].photo = r.photos.at(-1).f; if (crWaitPic) crNoWait(); if (crD === d) { crTouch(); crSlideForm(false); crShow(); } toast('Photo added.'); } catch (e) { toast(e.message, 'err'); }
+}
+document.addEventListener('paste', e => { const f = [...e.clipboardData?.files || []].find(x => x.type.startsWith('image/')); if (f && tab === 'create' && crView === 'edit' && $('#s_pic')) { e.preventDefault(); crTake(f); } });
+window.crAuto = async all => {
+  if (!CR.ai) return crConnect(); const d = crD; if ($('#s_pic').value.trim()) d.slides[crSlide].pic = $('#s_pic').value.trim(); d._dirty = true; await crFlush();
+  const items = all ? d.slides.map((s, i) => ({ i, prompt: s.pic || crPic(d, s), s })).filter(x => crNeeds(x.s)).map(({ i, prompt }) => ({ i, prompt })) : [{ i: crSlide, prompt: d.slides[crSlide].pic }];
+  crDo('ai_photo', { id: d.id, items });
+};
+function crConnect() {
+  const m = $('#dlg'); m.innerHTML = `<h3>${ic('image', 20)}Connect the free photo AI</h3><p class="muted" style="margin:0">Cloudflare gives a free amount every day and simply stops when it is used up, as long as you stay on its free plan. Only the photo description is sent, never your photos.</p>
+   <ol style="padding-left:20px;line-height:1.7"><li>Make a free account on <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare</a>. Do not add a card.</li><li>Open <a href="https://dash.cloudflare.com/?to=/:account/ai/workers-ai" target="_blank" rel="noopener">Workers AI</a> and choose <b>Use REST API</b>.</li><li>Press <b>Create a Workers AI API Token</b>, then copy the token and the Account ID here.</li></ol>
+   <label for="cf_a">Account ID</label><input id="cf_a" autocomplete="off" spellcheck="false"><label for="cf_t">Token</label><input id="cf_t" type="password" autocomplete="off"><div id="cf_e"></div><p class="muted">They are saved only on this PC.</p>
+   <div class="dact">${CR.ai ? '<button class="btn ghost" id="cf_r">Disconnect</button>' : ''}<button class="btn ghost" id="cf_x">Cancel</button><button class="btn" id="cf_y">Connect</button></div>`;
+  m.showModal(); $('#cf_x').onclick = () => m.close(); if ($('#cf_r')) $('#cf_r').onclick = async () => { await api('/api/studio/ai_keys', { remove: true }); m.close(); await crLoad(); crDraw(); };
+  $('#cf_y').onclick = async () => { const b = $('#cf_y'); b.disabled = true; b.textContent = 'Checking...'; try { await api('/api/studio/ai_keys', { account: $('#cf_a').value, token: $('#cf_t').value }); m.close(); await crLoad(); toast('The free photo AI is connected.'); if (crView === 'brand') crBrandForm(); } catch (e) { $('#cf_e').innerHTML = `<div class="hint err">${esc(e.message)}</div>`; b.disabled = false; b.textContent = 'Connect'; } };
+}
 
 /* ---------- editor ---------- */
 function crFlush() { clearTimeout(crSaveT); if (!crD?._dirty) return crSaving; const d = crD, { id, slides, look, music, caption, hashtags, topic, when } = d; d._dirty = false;
@@ -191,7 +230,10 @@ function crSlideForm(lock) {
    ${f('head', 'Headline (put *stars* around words to colour them)', s.head)}
    ${L === 'list' ? f('items', 'Lines, one per row', (s.items || []).join('\n'), 1) : L === 'compare' ? `<div class="grid2"><div>${f('lt', 'Left title', s.left?.title)}${f('li', 'Left lines', (s.left?.items || []).join('\n'), 1)}</div><div>${f('rt', 'Right title', s.right?.title)}${f('ri', 'Right lines', (s.right?.items || []).join('\n'), 1)}</div></div>` : f('text', 'Text', s.text, 1)}
    ${L === 'end' ? f('cta', 'Button', s.cta) : f('kicker', 'Small line above (optional)', s.kicker)}
-   ${L === 'end' || lock ? '' : `<label>Photo</label><div class="cr-photos"><button class="cr-ph ${s.photo ? '' : 'on'}" onclick="crPhoto('')">None</button>${b.photos.map(p => `<button class="cr-ph ${s.photo === p.f ? 'on' : ''}" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" aria-label="Photo ${esc(p.name)}" onclick="crPhoto('${p.f}')"></button>`).join('')}</div>${b.photos.length ? '' : '<p class="muted">Add photos in Edit brand.</p>'}`}
+   ${L === 'end' || lock ? '' : `<label>Photo</label><div class="cr-photos"><button class="cr-ph ${s.photo ? '' : 'on'}" onclick="crPhoto('')">None</button>${b.photos.map(p => `<button class="cr-ph ${s.photo === p.f ? 'on' : ''}" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" aria-label="Photo ${esc(p.name)}" onclick="crPhoto('${p.f}')">${p.ai ? '<span class="ai">AI</span>' : ''}</button>`).join('')}</div>
+    <label for="s_pic">New AI photo: what should it show?</label><textarea id="s_pic" data-s="pic" maxlength="500">${esc(s.pic || crPic(d, s))}</textarea>
+    <div class="cr-row" style="margin-top:10px"><button class="btn sec sm" onclick="crWeb('ChatGPT')">${ic('spark', 15)}<span>ChatGPT</span></button><button class="btn sec sm" onclick="crWeb('Gemini')">${ic('spark', 15)}<span>Gemini</span></button><button class="btn sec sm" onclick="crAuto(false)">${ic('image', 15)}<span>Automatic</span></button><button class="btn ghost sm" onclick="$('#s_up').click()">${ic('upload', 15)}<span>Upload</span></button>${d.slides.filter(crNeeds).length > 1 ? `<button class="btn ghost sm" onclick="crAuto(true)">Automatic for all ${d.slides.filter(crNeeds).length} slides without a photo</button>` : ''}<input type="file" id="s_up" accept="image/*" hidden onchange="crTake(this.files[0])"></div>
+    ${crWaitPic?.id === d.id && crWaitPic.i === crSlide ? `<div class="note" style="margin-top:12px">${ic('info', 16)}<span>Waiting for the picture from ${crWaitPic.site}. The text is copied: paste it there if it is not typed already, press Send, then right-click the picture and choose <b>Send picture to Postify</b>. You can also copy the picture and press Ctrl+V here. <a href="#" onclick="crNoWait();return false">Cancel</a></span></div>` : ''}`}
    ${s.photo || lock || !['cover', 'point'].includes(L) ? '' : `<label>Drawing</label><div class="cr-icons">${Design.icons.map(i => `<button class="${s.icon === i ? 'on' : ''}" title="${i}" aria-label="${i}" onclick="crIcon('${i}')"><svg viewBox="0 0 24 24">${DESIGN_ICONS[i]}</svg></button>`).join('')}</div>`}`;
   const lines = v => v.split('\n').map(x => x.trim()).filter(Boolean);
   document.querySelectorAll('[data-s]').forEach(e => e.oninput = () => { const k = e.dataset.s, v = e.value; if (k === 'items') s.items = lines(v); else if (k === 'lt' || k === 'li') { s.left ||= { title: '', items: [] }; k === 'lt' ? s.left.title = v : s.left.items = lines(v); } else if (k === 'rt' || k === 'ri') { s.right ||= { title: '', items: [] }; k === 'rt' ? s.right.title = v : s.right.items = lines(v); } else s[k] = v; if (k === 'layout') crSlideForm(false); crTouch(); crShow(); });
