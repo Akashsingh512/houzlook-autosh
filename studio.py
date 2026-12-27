@@ -418,7 +418,7 @@ def save_keys(d):
 def ai_photo(prompt, w, h):
     k = keys()
     if not k:
-        raise ValueError("Connect the free Cloudflare AI first")
+        raise ValueError("Connect Cloudflare first")
     prompt = txt(prompt, 600).rstrip(". ") + ". Realistic photograph, natural light, sharp detail. No people, no text, no logo."
     edge = "postify" + uuid.uuid4().hex
     form = "".join(f'--{edge}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n' for n, v in (("prompt", prompt), ("width", w), ("height", h))) + f"--{edge}--\r\n"
@@ -813,7 +813,7 @@ def post(h, u, q):
         x = draft(d.get("id"))
         items = [{"i": int(y["i"]), "prompt": txt(y.get("prompt"), 600)} for y in d.get("items", [])[:10]]
         if not keys():
-            raise ValueError("Connect the free Cloudflare AI first")
+            raise ValueError("Connect Cloudflare first")
         if not items or any(not y["prompt"] or not 0 <= y["i"] < len(x["slides"]) for y in items):
             raise ValueError("Describe the photo first")
         start([x["id"]], "writing")

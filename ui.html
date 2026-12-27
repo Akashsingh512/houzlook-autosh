@@ -636,6 +636,7 @@ window.retryItem=()=>{const it=cur.it,d=new Date(nowMs());d.setMinutes(d.getMinu
 function settings(){const s=S.settings;$('#main').innerHTML=`
  <div class="stat3"><div class="card" id="gh"><h3>GitHub</h3><p class="sub">Loading...</p></div>
  <div class="card" id="meta"><h3>Meta credentials</h3><p class="sub">Loading...</p></div></div>
+ <section class="card" id="cfc"><h3>Cloudflare: free AI photos</h3><p class="sub">Loading...</p></section>
  <section class="card"><h3>Posting</h3><p class="sub">Where posts go, and how strict the timing is.</p>
   <label class="sw"><input type="checkbox" id="s_ig" ${s.post_to_instagram?'checked':''}><span></span>Post to Instagram</label>
   <label class="sw"><input type="checkbox" id="s_fb" ${s.post_to_facebook?'checked':''}><span></span>Post to Facebook Page</label>
@@ -680,7 +681,7 @@ function settings(){const s=S.settings;$('#main').innerHTML=`
   <label for="m_t">Access token (never-expiring Page or System User token)</label><input type="password" id="m_t" autocomplete="off" placeholder="Paste token">
   <div class="grid2"><div><label for="m_i">Instagram user ID</label><input id="m_i" placeholder="17841..."></div><div><label for="m_f">Facebook Page ID</label><input id="m_f" placeholder="1234..."></div></div>
   <div id="m_msg"></div><p><button class="btn" id="m_s">Verify and save</button></p></section>`;
- githubCard();connCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#l_b').onclick=()=>saveExtra('linkedin');$('#y_b').onclick=()=>saveExtra('youtube');$('#l_a').onclick=()=>signIn('linkedin');$('#y_a').onclick=()=>signIn('youtube');$('#a_b').onclick=findPages;
+ githubCard();connCard();crCloudCard();$('#m_s').onclick=saveSecrets;$('#t_s').onclick=saveThreads;$('#l_b').onclick=()=>saveExtra('linkedin');$('#y_b').onclick=()=>saveExtra('youtube');$('#l_a').onclick=()=>signIn('linkedin');$('#y_a').onclick=()=>signIn('youtube');$('#a_b').onclick=findPages;
  $('#ss').onclick=async()=>{await api('/api/settings',{timezone:$('#s_tz').value,late_grace_minutes:+$('#s_gr').value,default_hashtags:$('#s_ht').value,brand_note:$('#s_bn').value,caption_emojis:$('#s_em').checked,auto_send:$('#s_as').checked,auto_trigger:$('#s_at').checked,inbox_paths:$('#s_ip').value,default_platforms:[...document.querySelectorAll('.defp:checked')].map(e=>e.value),inbox_enabled:$('#s_ib').checked,auto_slots:$('#s_sl').value,autostart:$('#s_au').checked,repo:$('#s_repo').value,post_to_instagram:$('#s_ig').checked,post_to_facebook:$('#s_fb').checked});toast('Settings saved');load(true)}}
 async function githubCard(){const el=$('#gh');if(!el)return;let g;
  try{g=await api('/api/github');CONN=g}catch(e){el.innerHTML=`<h3>GitHub</h3><div class="hint err">Could not load (${esc(e.message)}). Close the black dashboard window and open Open Dashboard.bat again.</div>`;return}
