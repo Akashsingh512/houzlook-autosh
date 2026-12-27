@@ -7,7 +7,7 @@ Meta fetches media from the public raw.githubusercontent.com URL of this repo.
     python poster.py list
     python poster.py once [--dry-run]     post everything that is due, then exit
 """
-import json, os, re, shutil, sys, time, logging
+import json, os, re, shutil, subprocess, sys, time, logging
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -121,7 +121,76 @@ def wait_ready(cid, tries=90):
     raise RuntimeError("Instagram processing timed out")
 
 
-def post_instagram(kind, urls, caption):
+# ---------------------------------------------------------------- Reel thumbnail
+# Without one, Instagram and Facebook show the very first frame, which is often black or blank.
+def ffmpeg_exe():
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    import imageio_ffmpeg          # GitHub's machine has no ffmpeg of its own
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def pick_cover(video: Path):
+    """(milliseconds, jpeg bytes) of a good frame: early, not blank, not mid-transition. None if it cannot be read."""
+    from PIL import Image, ImageChops, ImageFilter, ImageStat
+    W, H, FPS = 90, 160, 2
+    ff = ffmpeg_exe()
+    raw = subprocess.run([ff, "-v", "error", "-t", "12", "-i", str(video), "-vf", f"fps={FPS}:round=up,scale={W}:{H}",
+                          "-f", "rawvideo", "-pix_fmt", "gray", "-"], capture_output=True, timeout=180).stdout
+    frames = [Image.frombytes("L", (W, H), raw[i:i + W * H]) for i in range(0, len(raw) - W * H + 1, W * H)]
+    if not frames:
+        return None
+    # detail = how much there is to see (edges); jump = the biggest change in any small area, compared with the frames around it
+    detail = [ImageStat.Stat(f.filter(ImageFilter.FIND_EDGES).crop((2, 2, W - 2, H - 2))).mean[0] for f in frames]
+    diff = [ImageChops.difference(a, b).resize((9, 16), Image.BOX).getextrema()[1] for a, b in zip(frames, frames[1:])]
+    jump = [max(diff[max(0, i - 1):i + 1] or [0]) for i in range(len(frames))]
+    score = [d / (1 + j / 25) for d, j in zip(detail, jump)]
+    ok = [i for i, f in enumerate(frames) if ImageStat.Stat(f).stddev[0] > 12 and detail[i] > 2.5]
+    ok = ok or [max(range(len(frames)), key=detail.__getitem__)]
+    start = [i for i in ok if i <= ok[0] + 3 * FPS and i > 0] or ok      # the opening scene, but not frame 0
+    top = max(score[i] for i in start)
+    best = next(i for i in start if score[i] >= .92 * top)               # the earliest one that is about as good as the best
+    sec = best / FPS
+    jpg = subprocess.run([ff, "-v", "error", "-ss", f"{sec:.2f}", "-i", str(video), "-frames:v", "1", "-q:v", "3",
+                          "-f", "image2", "-c:v", "mjpeg", "-"], capture_output=True, timeout=120).stdout
+    return (int(sec * 1000), jpg) if jpg else None
+
+
+def reel_cover(folder: Path, video: Path):
+    """The thumbnail for this Reel: cover.jpg in the post's folder if there is one, else a good frame of the video."""
+    own = next((p for p in sorted(folder.iterdir()) if p.stem.lower() == "cover" and p.suffix.lower() in (".jpg", ".jpeg")), None)
+    if own:
+        return {"url": raw_url(own), "jpg": own.read_bytes()}
+    try:
+        got = pick_cover(video)
+    except Exception as e:                                  # a thumbnail must never stop the post itself
+        log.warning("THUMBNAIL could not be made for %s: %s", folder.name, e)
+        got = None
+    if not got:
+        return {"ms": 1000}                                 # one second in is still better than the first frame
+    log.info("THUMBNAIL %s: frame at %.1f s", folder.name, got[0] / 1000)
+    return {"ms": got[0], "jpg": got[1]}
+
+
+def set_facebook_cover(video_id, jpg):
+    err = None
+    for _ in range(8):                                      # Facebook may still be processing the video
+        try:
+            r = requests.post(f"{GRAPH}/{video_id}/thumbnails", params={"access_token": TOKEN},
+                              data={"is_preferred": "true"}, files={"source": ("cover.jpg", jpg, "image/jpeg")}, timeout=120).json()
+            if r.get("success") or r.get("id"):
+                log.info("THUMBNAIL set on Facebook video %s", video_id)
+                return True
+            err = r.get("error", r)
+        except Exception as e:
+            err = type(e).__name__
+        time.sleep(15)
+    log.warning("THUMBNAIL not set on Facebook video %s: %s", video_id, err)
+    return False
+
+
+def post_instagram(kind, urls, caption, cover=None):
     if kind == "image":
         cid = gcall("POST", f"{IG_ID}/media", data={"image_url": urls[0], "caption": caption})["id"]
     elif kind == "carousel":
@@ -132,14 +201,21 @@ def post_instagram(kind, urls, caption):
         cid = gcall("POST", f"{IG_ID}/media", data={
             "media_type": "CAROUSEL", "children": ",".join(kids), "caption": caption})["id"]
     else:
-        cid = gcall("POST", f"{IG_ID}/media", data={
-            "media_type": "REELS", "video_url": urls[0], "caption": caption,
-            "share_to_feed": "true"})["id"]
+        data = {"media_type": "REELS", "video_url": urls[0], "caption": caption, "share_to_feed": "true"}
+        pic = {"cover_url": cover["url"]} if (cover or {}).get("url") else {"thumb_offset": cover["ms"]} if cover else {}
+        try:
+            cid = gcall("POST", f"{IG_ID}/media", data={**data, **pic})["id"]
+            wait_ready(cid)
+        except RuntimeError as e:
+            if not pic or "timed out" in str(e):
+                raise
+            log.warning("Instagram did not accept the thumbnail, posting without it: %s", e)   # nothing is published yet
+            cid = gcall("POST", f"{IG_ID}/media", data=data)["id"]
     wait_ready(cid)
     return gcall("POST", f"{IG_ID}/media_publish", data={"creation_id": cid})["id"]
 
 
-def post_facebook(kind, urls, caption):
+def post_facebook(kind, urls, caption, cover=None):
     if kind == "image":
         return gcall("POST", f"{PAGE_ID}/photos", data={"url": urls[0], "caption": caption})["id"]
     if kind == "carousel":
@@ -148,7 +224,10 @@ def post_facebook(kind, urls, caption):
             pid = gcall("POST", f"{PAGE_ID}/photos", data={"url": u, "published": "false"})["id"]
             data[f"attached_media[{i}]"] = json.dumps({"media_fbid": pid})
         return gcall("POST", f"{PAGE_ID}/feed", data=data)["id"]
-    return gcall("POST", f"{PAGE_ID}/videos", data={"file_url": urls[0], "description": caption})["id"]
+    vid = gcall("POST", f"{PAGE_ID}/videos", data={"file_url": urls[0], "description": caption})["id"]
+    if (cover or {}).get("jpg"):
+        set_facebook_cover(vid, cover["jpg"])
+    return vid
 
 
 def th_call(method, path, **kw):
@@ -612,13 +691,14 @@ def publish(folder: Path, dry=False):
     for u in urls:  # make sure the platforms will be able to fetch it
         if requests.head(u, timeout=30, allow_redirects=True).status_code != 200:
             raise RuntimeError(f"Media not public yet: {u} (is the repo public and pushed?)")
+    cover = reel_cover(folder, media[0]) if kind == "reel" and {"instagram", "facebook"} & set(todo) else None
     errors = []
     for name in todo:  # one platform failing never blocks the others
         try:
             if name == "instagram":
-                done[name] = post_instagram(kind, urls, caption)
+                done[name] = post_instagram(kind, urls, caption, cover)
             elif name == "facebook":
-                done[name] = post_facebook(kind, urls, caption)
+                done[name] = post_facebook(kind, urls, caption, cover)
             elif name == "threads":
                 done[name] = post_threads(kind, urls, *load_parts(folder))
             elif name == "linkedin":
@@ -793,5 +873,20 @@ if __name__ == "__main__":
         run_once("--dry-run" in sys.argv)
         if "--dry-run" not in sys.argv and TOKEN:
             maybe_verify()
+    elif cmd == "covers":      # test only: shows the thumbnail each waiting Reel gets and asks Instagram to accept it. Publishes nothing.
+        for f in sorted(QUEUE.iterdir()):
+            if not f.is_dir():
+                continue
+            kind, media, caption = load_post(f)
+            if kind != "reel":
+                continue
+            auto, c = pick_cover(media[0]), reel_cover(f, media[0])
+            log.info("COVER %s | own file: %s | automatic: %s", f.name, "url" in c, f"{auto[0] / 1000:.1f} s" if auto else "none")
+            for pic in ([{"cover_url": c["url"]}] if "url" in c else []) + ([{"thumb_offset": auto[0]}] if auto else []):
+                try:
+                    wait_ready(gcall("POST", f"{IG_ID}/media", data={"media_type": "REELS", "video_url": raw_url(media[0]), "caption": "test", **pic})["id"])
+                    log.info("COVER %s | Instagram accepted %s", f.name, list(pic)[0])
+                except Exception as e:
+                    log.error("COVER %s | Instagram refused %s: %s", f.name, list(pic)[0], e)
     elif cmd == "verify":
         verify()

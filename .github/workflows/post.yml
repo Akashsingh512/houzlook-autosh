@@ -21,7 +21,7 @@ jobs:
           ref: ${{ github.ref_name }}   # latest branch head, not the commit this run was queued on (stale state caused double posts)
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install requests tzdata pillow
+      - run: pip install requests tzdata pillow imageio-ffmpeg
       - name: Run poster
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
