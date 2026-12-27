@@ -57,6 +57,8 @@ So: schedule while the dashboard is open, wait for **Synced with GitHub**, and t
 | `Inbox/` | Drop zone, local only |
 | `queue/`, `posted/`, `failed/` | Posts waiting, published, and failed |
 | `status.json` | Latest connection health report (values hidden) |
+| `studio.py`, `studio/` | Create: one topic becomes an image, a carousel or a Reel. `design.js` holds the layouts, `render.mjs` makes the files (needs Node.js, ffmpeg and Chrome, Edge or Brave), Claude Code writes the words |
+| `studio_data/` | Brands, photos and drafts. Stays on this PC (ignored by Git); a post reaches GitHub only when it is approved |
 | `docs/` | Privacy policy and terms drafts for platform applications |
 
 ## Commands (optional)

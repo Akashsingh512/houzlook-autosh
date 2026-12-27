@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset="utf-8"><title>render</title><style>html,body{margin:0;background:#000;overflow:hidden}</style>
+<script src="/studio/icons.js"></script><script src="/studio/design.js"></script>
+<script>
+(async () => {
+  try {
+    const p = await (await fetch('/api/studio/payload?id=' + encodeURIComponent(new URLSearchParams(location.search).get('id')))).json();
+    if (p.error) throw new Error(p.error);
+    p.url = f => `/studio/photo?brand=${p.brand.id}&f=${f}`;
+    document.head.insertAdjacentHTML('beforeend', `<style>${Design.CSS}</style>`);
+    await Design.ready(p.brand.font);
+    const imgs = () => Promise.all([...document.images].map(i => i.decode().catch(() => { throw new Error('A photo or the logo could not be opened: ' + i.src.split('=').pop()); })));
+    if (p.format === 'reel') {
+      const r = Design.reel(p); document.body.append(r.el); await imgs(); r.fit(); window.show = t => { r.seek(t); }; window.info = { reel: true, total: r.total, coverAt: r.coverAt };
+    } else {
+      window.show = async i => { document.body.innerHTML = ''; const e = Design.build(p, i); document.body.append(e); await imgs(); Design.fit(e); }; window.info = { reel: false, n: p.slides.length };
+    }
+  } catch (e) { window.info = { error: e.message }; }
+})();
+</script>

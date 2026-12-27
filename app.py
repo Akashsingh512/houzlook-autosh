@@ -10,9 +10,12 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from zoneinfo import ZoneInfo
 
+import studio
+
 # background commands (git, gh, ffmpeg...) must not open a black window when the dashboard runs hidden
 NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
 
+ThreadingHTTPServer.request_queue_size = 64   # Create opens several pages at once; the default of 5 turns some away
 BASE = Path(__file__).resolve().parent
 BUCKETS = {"queue": BASE / "queue", "posted": BASE / "posted", "failed": BASE / "failed"}
 CFG = BASE / "config.json"
@@ -1339,6 +1342,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, (BASE / "ui.html").read_bytes(), "text/html; charset=utf-8")
             if u.path == "/extras.js":
                 return self.send(200, (BASE / "extras.js").read_bytes(), "application/javascript; charset=utf-8")
+            if u.path.startswith(("/studio/", "/api/studio/")):
+                return studio.get(self, u, q)
             if u.path == "/guide.js":
                 return self.send(200, (BASE / "guide.js").read_bytes(), "application/javascript; charset=utf-8")
             if u.path in ("/assets/logo-icon.png", "/assets/favicon.png"):
@@ -1405,6 +1410,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
+            if u.path.startswith("/api/studio/"):
+                return studio.post(self, u, q)
             if u.path == "/api/create":  # make the folder + text files
                 d = self.json_in()
                 when = datetime.fromisoformat(d["when"])
@@ -1589,6 +1596,7 @@ if __name__ == "__main__":
         if "--background" not in sys.argv:
             webbrowser.open("http://127.0.0.1:8765")
         sys.exit(0)
+    studio.setup(sys.modules[__name__])
     print("Dashboard running at http://127.0.0.1:8765   (Ctrl+C to stop)")
     load_events()
     log_event("app", "Dashboard started")

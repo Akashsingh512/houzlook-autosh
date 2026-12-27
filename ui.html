@@ -249,6 +249,9 @@ table.gt{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}table.
 <dialog id="dlg"></dialog>
 <script src="/guide.js"></script>
 <script src="/extras.js"></script>
+<script src="/studio/icons.js"></script>
+<script src="/studio/design.js"></script>
+<script src="/studio/create.js"></script>
 <script>
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -319,8 +322,8 @@ const ask=(title,text,ok='Confirm',danger=false)=>new Promise(res=>{const d=$('#
  d.showModal();$('#ask_n').onclick=()=>{d.close();res(false)};$('#ask_y').onclick=()=>{d.close();res(true)};d.oncancel=()=>res(false)});
 
 /* ---------- shell ---------- */
-const NAV=[['schedule','Schedule','list'],['activity','Activity','pulse'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['newsletter','Newsletter','mail'],['settings','Settings','sliders'],['guide','Setup guide','book']];
-const TITLES={activity:['Activity','Uploads, folders, GitHub sync and the cloud publisher, live'],schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
+const NAV=[['schedule','Schedule','list'],['create','Create','spark'],['activity','Activity','pulse'],['calendar','Calendar','calendar'],['posted','Posted','check'],['failed','Failed','alert'],['newsletter','Newsletter','mail'],['settings','Settings','sliders'],['guide','Setup guide','book']];
+const TITLES={create:['Create','One topic becomes an image, a carousel or a Reel in your brand\'s look'],activity:['Activity','Uploads, folders, GitHub sync and the cloud publisher, live'],schedule:['Schedule','Everything queued, and when it goes out'],calendar:['Calendar','Scheduled and published posts by day'],new:['New post','Add media, choose a time, and it publishes by itself'],
  posted:['Posted','Content that has been published'],failed:['Failed','Posts that did not go out, with the reason'],settings:['Settings','Connections, defaults and preferences'],newsletter:['Newsletter','Build an email from your projects, preview it, copy the HTML'],guide:['Setup guide','Step by step, from a blank PC to the first post']};
 function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('theme',t);$('#themeBtn').innerHTML=(t==='dark'?ic('sun',17)+'<span>Light mode</span>':ic('moon',17)+'<span>Dark mode</span>')}
 $('#newBtn').innerHTML=ic('plus',18)+'<span>New post</span>';$('#newBtn').onclick=()=>go('new');
@@ -347,7 +350,7 @@ let prevSync='idle',fast=null;
 const isig=x=>JSON.stringify([x.inbox&&x.inbox.items,x.inbox&&x.inbox.recent]);
 async function load(force){const n=await api('/api/state');const changed=!S||sig(n)!==sig(S),inboxChanged=S&&isig(n)!==isig(S);S=n;t0=performance.now();
  if(!CONN)await refreshConn();
- if(changed||force){const y=window.scrollY;render();window.scrollTo(0,y)}else{shell();if(inboxChanged&&tab==='schedule'&&$('#inboxbox'))$('#inboxbox').innerHTML=inboxCard()}
+ if(tab==='create'&&!force)shell();else if(changed||force){const y=window.scrollY;render();window.scrollTo(0,y)}else{shell();if(inboxChanged&&tab==='schedule'&&$('#inboxbox'))$('#inboxbox').innerHTML=inboxCard()}
  const st=S.sync.state;
  if((st==='pending'||st==='syncing')&&!fast)fast=setInterval(()=>load(),1500);
  if(st!=='pending'&&st!=='syncing'&&fast){clearInterval(fast);fast=null}
@@ -356,7 +359,7 @@ async function load(force){const n=await api('/api/state');const changed=!S||sig
  prevSync=st}
 function afterChange(msg){if(S.settings.auto_send){toast(msg+' Sending to GitHub...');load()}else toast(msg+' Send it to GitHub so it can publish.','ok',{label:'Send now',fn:()=>$('#pushBtn').click()})}
 async function refreshConn(){try{CONN=await api('/api/github')}catch(e){CONN={connected:false,secrets:{}}}}
-function render(){shell();$('#main').innerHTML='';({activity:activityView,guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings,newsletter:newsletterView})[tab]()}
+function render(){shell();$('#main').innerHTML='';({create:createView,activity:activityView,guide:renderGuide,schedule,calendar,new:newPost,posted:()=>listView('posted'),failed:()=>listView('failed'),settings,newsletter:newsletterView})[tab]()}
 window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scrollTo(0,0);render()};
 
 /* ---------- post cards ---------- */
