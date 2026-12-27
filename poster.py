@@ -73,13 +73,15 @@ def load_post(folder: Path):
         return "carousel", images[:10], caption
     if images:
         return "image", images[:1], caption
+    if any(PIECE.match(p.name) for p in files):
+        raise ValueError("the video did not arrive completely; delete this post and add it again")
     raise ValueError("no image/video found in folder")
 
 
 def load_parts(folder: Path):
     """Caption body and hashtags separately (Threads wants a short text with at most one hashtag)."""
     rd = lambda n: (folder / n).read_text(encoding="utf-8").strip() if (folder / n).exists() else ""
-    tags = rd("hashtags.txt") or CONFIG.get("default_hashtags", "")
+    tags = rd("hashtags.txt") if (folder / "hashtags.txt").exists() else CONFIG.get("default_hashtags", "")
     return rd("caption.txt"), tags
 
 
@@ -93,6 +95,29 @@ def read_meta(folder: Path):
 
 def write_meta(folder: Path, meta):
     (folder / "post.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+
+PIECE = re.compile(r"^(.+)\.part(\d{3})$")
+
+
+def join_pieces():
+    """Big videos sent from the Postify Live page arrive in pieces (01.mp4.part001, ...). Put each one back together."""
+    for f in sorted(QUEUE.iterdir()) if QUEUE.exists() else []:
+        pieces = sorted(p for p in f.iterdir() if PIECE.match(p.name)) if f.is_dir() else []
+        if not pieces:
+            continue
+        meta, names = read_meta(f), {PIECE.match(p.name)[1] for p in pieces}
+        right = [int(PIECE.match(p.name)[2]) for p in pieces] == list(range(1, len(pieces) + 1))
+        if len(names) != 1 or not right or len(pieces) != meta.get("pieces"):
+            log.error("JOIN %s: pieces are missing (%d of %s)", f.name, len(pieces), meta.get("pieces"))
+            continue
+        with (f / names.pop()).open("wb") as out:
+            for p in pieces:
+                out.write(p.read_bytes())
+        for p in pieces:
+            p.unlink()
+        write_meta(f, {k: v for k, v in meta.items() if k != "pieces"})
+        log.info("JOINED %s from %d pieces", f.name, len(pieces))
 
 
 def raw_url(path: Path):
@@ -873,6 +898,8 @@ if __name__ == "__main__":
         run_once("--dry-run" in sys.argv)
         if "--dry-run" not in sys.argv and TOKEN:
             maybe_verify()
+    elif cmd == "join":
+        join_pieces()
     elif cmd == "covers":      # test only: shows the thumbnail each waiting Reel gets and asks Instagram to accept it. Publishes nothing.
         for f in sorted(QUEUE.iterdir()):
             if not f.is_dir():

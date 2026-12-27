@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://raw.githubusercontent.com; media-src blob: https://raw.githubusercontent.com; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0c10">
+<title>Postify Live</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar" hidden>
+  <div class="wrap">
+    <img src="icon-192.png" alt="" width="38" height="38">
+    <div class="who"><b>Postify</b><span id="robot">Checking the publisher…</span></div>
+    <button class="ghost" id="reload" type="button">Refresh</button>
+    <button class="ghost" id="out" type="button">Sign out</button>
+  </div>
+</header>
+
+<main id="gate" hidden>
+  <div class="card door">
+    <img src="icon-192.png" alt="" width="64" height="64">
+    <h1>Postify Live</h1>
+    <p>Schedule posts for Instagram, Facebook and Threads from any phone or computer.</p>
+    <form id="signin">
+      <label for="key">Your GitHub key</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
+      <label class="check"><input type="checkbox" id="keep" checked> Stay signed in on this device</label>
+      <p class="err" id="gateErr" role="alert" hidden></p>
+      <button class="main" id="enter">Sign in</button>
+    </form>
+    <details>
+      <summary>How do I get a key?</summary>
+      <ol>
+        <li><a id="mk" target="_blank" rel="noopener">Open GitHub’s key page</a>. Most of it is filled in for you.</li>
+        <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b id="rn"></b>.</li>
+        <li>Under <b>Permissions</b>, check that <b>Contents</b> and <b>Actions</b> say <b>Read and write</b>.</li>
+        <li>Press <b>Generate token</b>, copy it and paste it above.</li>
+      </ol>
+      <p>Treat the key like a password. It stays on this device and is sent only to GitHub. On a shared computer, untick “Stay signed in”.</p>
+    </details>
+  </div>
+</main>
+
+<main id="app" hidden>
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="queue">Scheduled <i id="nq"></i></button>
+      <button role="tab" data-tab="posted">Published</button>
+      <button role="tab" data-tab="failed">Failed <i id="nf"></i></button>
+    </div>
+    <div id="list" aria-live="polite"></div>
+  </div>
+  <button class="main" id="add" type="button">New post</button>
+</main>
+
+<dialog id="sheet"><form method="dialog" id="edit" novalidate>
+  <div class="sh"><h2 id="st"></h2><button class="ghost" id="close" type="button">Close</button></div>
+  <div id="media"></div>
+  <div id="pickbox">
+    <label class="drop" for="files"><b>Choose photos or a video</b><span>1 photo, 2 to 10 photos for a carousel, or 1 video for a Reel</span></label>
+    <input type="file" id="files" accept="image/*,video/mp4,video/quicktime" multiple>
+  </div>
+  <div id="fitbox" hidden><label for="fit">Some photos don’t fit Instagram’s shape</label><select id="fit"><option value="pad">Keep all of it, add white edges</option><option value="crop">Cut the edges off</option></select></div>
+  <div id="coverbox" hidden><label for="cov">Thumbnail: slide to choose the picture</label><input type="range" id="cov" min="0" max="1000" value="0"></div>
+  <label for="cap">Caption <span id="cc"></span></label>
+  <textarea id="cap" rows="5"></textarea>
+  <label for="tags">Hashtags</label>
+  <textarea id="tags" rows="2"></textarea>
+  <fieldset><legend>Post to</legend><div class="chips" id="plats"></div></fieldset>
+  <fieldset><legend>When (India time)</legend><div class="chips" id="quick"></div><input type="datetime-local" id="when" aria-label="Date and time"></fieldset>
+  <p class="err" id="editErr" role="alert" hidden></p>
+  <div id="prog" hidden><div><i></i></div><span></span></div>
+  <div class="acts"><button class="bad" id="del" type="button">Delete</button><button class="main" id="save" type="button"></button></div>
+</form></dialog>
+<dialog id="ask"><h2></h2><p></p><div class="acts"><button class="ghost" value="no" type="button">Cancel</button><button class="main" value="yes" type="button"></button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

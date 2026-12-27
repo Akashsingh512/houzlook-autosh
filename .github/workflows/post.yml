@@ -22,6 +22,19 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install requests tzdata pillow imageio-ffmpeg
+      - name: Join big videos sent in pieces      # must be on GitHub before the poster runs: Instagram downloads the video from there
+        run: |
+          compgen -G "queue/*/*.part001" > /dev/null || exit 0
+          git config user.name "autoposter"
+          git config user.email "autoposter@users.noreply.github.com"
+          for try in 1 2 3; do
+            python poster.py join
+            git add -A queue
+            git diff --cached --quiet && exit 0
+            git commit -qm "join video" && git push && sleep 5 && exit 0
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+          done
+          exit 1
       - name: Run poster
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
