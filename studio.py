@@ -418,7 +418,7 @@ Each slide is an object: {{"layout", "kicker", "head", "text", "icon", "photo", 
 - layout "cover": head up to 8 words, text up to 14 words. "point": head up to 6 words, text up to 22 words. "list": head plus "items", 3 to 5 lines of up to 7 words each.
   "compare": head plus "left" and "right", each {{"title": 1 or 2 words, "items": 2 or 3 lines of up to 7 words}}; the right side is the better choice. "end": head up to 7 words, text up to 14 words, "cta" 2 to 4 words for the button.
 - kicker is an optional few words above the head. Leave it "" unless it adds something.
-- pic: {pic}: one sentence describing one realistic photo (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
+- pic: {pic}: one sentence describing one realistic photo (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. When the slide is about the brand's own factory, team, showroom or finished work, leave it empty: only a real photo may show that. Otherwise "".
 - icon is one of: {", ".join(ICONS)}
 Caption: a strong first line, two to four short lines that add something the slides do not say, and a simple call to action. Hashtags: 8 to 12, relevant, as one string.
 
@@ -599,7 +599,7 @@ def pick(i):
     d = draft(i)
     b, used = brand(d["brand"]), {s["photo"] for s in d["slides"]}
     ph, need = [p for p in real(b) if p["f"] not in used], bare(d)
-    if not need or not ph and (not keys() or all(d["slides"][n]["pic"] for n in need)):
+    if not need or not ph and (not keys() or all(d["slides"][n].get("pic") for n in need)):
         return
     look = ("Real photos from this brand are in photos.jpg, each with a number in its corner. Look at it with the Read tool. For each slide, set \"photo\" to the number of a photo that truly fits what the slide says, else 0. "
             "Do not force a photo that does not fit, and use each photo at most once." + named(ph)) if ph else 'There are no photos, so set "photo" to 0.'
@@ -611,7 +611,7 @@ Slides that need a photo:
 {rows}
 
 {look}
-"pic": when "photo" is 0, one sentence describing one realistic photo for that slide (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
+"pic": when "photo" is 0, one sentence describing one realistic photo for that slide (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. When the slide is about the brand's own factory, team, showroom or finished work, leave it empty: only a real photo may show that. Otherwise "".
 
 Reply with ONLY: {{"slides": [{{"slide": 1, "photo": 0, "pic": "..."}}]}} with one entry for each slide listed above.""", sheet_of(b, ph))
     with LOCK:
@@ -625,7 +625,7 @@ Reply with ONLY: {{"slides": [{{"slide": 1, "photo": 0, "pic": "..."}}]}} with o
             if f and f not in used and not s["photo"]:
                 used.add(f)
                 s["photo"] = f
-            s["pic"] = s["pic"] or txt(x.get("pic"), 500)
+            s["pic"] = s.get("pic") or txt(x.get("pic"), 500)
         have = {p["f"] for p in brand(d["brand"])["photos"]}      # a photo may have been removed meanwhile
         for s in d["slides"]:
             s["photo"] = s["photo"] if s["photo"] in have else ""
@@ -633,10 +633,14 @@ Reply with ONLY: {{"slides": [{{"slide": 1, "photo": 0, "pic": "..."}}]}} with o
         save(d)
 
 
+# an AI picture here would look like the real thing
+OWN = re.compile(r"\b(our|own)\s+(\S+\s+){0,2}(factory|workshop|team|craftsmen|designers|showrooms?|stores?|experience cent(er|re)s?|office|projects?|clients?|customers?)\b", re.I)
+
+
 def ai_fill(i, run):
     """AI photos for the slides that still have none. A problem never stops the post: what is missing stays a drawing, and the reason is returned."""
     d, why, row = draft(i), run["noai"], 0
-    need, brandname = bare(d), brand(d["brand"])["name"].replace("*", "")
+    need = [n for n in bare(d) if d["slides"][n].get("pic") and not OWN.search(f'{d["slides"][n]["head"]} {d["slides"][n]["text"]}'.replace("*", ""))]
     if not need or not keys():
         return ""
     made = 0
@@ -646,7 +650,7 @@ def ai_fill(i, run):
         BUSY[i] = {"what": "photo", "p": k / len(need)}
         s = d["slides"][n]
         try:
-            photo_for(i, n, s["pic"] or re.sub(re.escape(brandname), "", f'{s["head"]} {s["text"]} ({d["topic"]})'.replace("*", ""), flags=re.I))
+            photo_for(i, n, s["pic"])
             made, row = made + 1, 0
         except Exception as e:
             why, row = str(e) if isinstance(e, ValueError) else f"Something went wrong: {e}", row + 1
