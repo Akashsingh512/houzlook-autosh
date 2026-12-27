@@ -1,7 +1,13 @@
 {
-  "checked_at": "2026-12-27 07:35",
+  "checked_at": "2026-12-27 14:01",
   "ok": true,
   "problems": [],
+  "connected": [
+    "instagram",
+    "facebook",
+    "threads",
+    "youtube"
+  ],
   "token": {
     "preview": "EAA7ZA******************",
     "type": "PAGE",
