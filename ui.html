@@ -361,7 +361,7 @@ window.go=k=>{closeDrawer();tab=k;history.replaceState(null,'','#'+k);window.scr
 
 /* ---------- post cards ---------- */
 function thumb(it,cls='thumb'){const f=it.images[0]||it.videos[0];if(!f)return `<div class="${cls} ph">${ic('image',24)}</div>`;
- const u=fileUrl(it,f);return it.videos.length?`<video class="${cls}" src="${u}#t=1" muted preload="metadata"></video>`:`<img class="${cls}" src="${u}" loading="lazy" alt="">`}
+ const u=fileUrl(it,f);return !it.images.length?`<video class="${cls}" src="${u}#t=1" muted preload="metadata"></video>`:`<img class="${cls}" src="${u}" loading="lazy" alt="">`}
 function card(it){const st=it.status||it.bucket;
  return `<article class="pc" tabindex="0" onclick="openItem('${it.bucket}','${it.name}')" onkeydown="if(event.key==='Enter')this.click()">
  <div class="pc-m">${thumb(it)}<span class="kb">${ic(KI[it.kind],13)}${it.images.length>1?it.images.length:''}</span></div>
