@@ -10,6 +10,9 @@ from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from zoneinfo import ZoneInfo
 
+# background commands (git, gh, ffmpeg...) must not open a black window when the dashboard runs hidden
+NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}
+
 BASE = Path(__file__).resolve().parent
 BUCKETS = {"queue": BASE / "queue", "posted": BASE / "posted", "failed": BASE / "failed"}
 CFG = BASE / "config.json"
@@ -115,7 +118,7 @@ def state():
 
 
 def git(*args):
-    r = subprocess.run(["git", *args], cwd=BASE, capture_output=True, text=True)
+    r = subprocess.run(["git", *args], cwd=BASE, capture_output=True, text=True, **NOWIN)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
@@ -394,7 +397,7 @@ def _video_frame_b64(path: Path):
     out = BASE / ".tmp" / f"f_{uuid.uuid4().hex[:8]}.jpg"
     try:
         subprocess.run([ff, "-y", "-ss", "1", "-i", str(path), "-frames:v", "1", "-vf", "scale=1024:-1", str(out)],
-                       capture_output=True, timeout=60)
+                       capture_output=True, timeout=60, **NOWIN)
         return "data:image/jpeg;base64," + base64.b64encode(out.read_bytes()).decode() if out.exists() else None
     except Exception:
         return None
@@ -690,7 +693,7 @@ def pick_folder():
     ps = ("Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form; $o.TopMost = $true; "
           "$f = New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description = 'Choose a folder for Postify to watch'; "
           "$f.ShowNewFolderButton = $true; if ($f.ShowDialog($o) -eq 'OK') { Write-Output $f.SelectedPath }")
-    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=300)
+    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], capture_output=True, text=True, timeout=300, **NOWIN)
     return r.stdout.strip()
 
 
@@ -800,7 +803,7 @@ def run_verify():
 
 def gh(*args, inp=None):
     try:
-        r = subprocess.run(["gh", *args], cwd=BASE, capture_output=True, text=True, input=inp)
+        r = subprocess.run(["gh", *args], cwd=BASE, capture_output=True, text=True, input=inp, **NOWIN)
         return r.returncode, (r.stdout + r.stderr).strip()
     except FileNotFoundError:
         return 127, "GitHub CLI (gh) is not installed"
@@ -1299,7 +1302,7 @@ def generate_caption(images_b64, hint=""):
                   '{"caption": "...", "hashtags": "#a #b ..."} and nothing else.')
         # prompt goes via stdin: multi-line arguments get cut off by Windows' .cmd launcher
         r = subprocess.run([exe, "-p", "--allowedTools", "Read", "--output-format", "text"], input=prompt,
-                           cwd=tmp, capture_output=True, text=True, timeout=180, encoding="utf-8")
+                           cwd=tmp, capture_output=True, text=True, timeout=180, encoding="utf-8", **NOWIN)
         out = (r.stdout or "").strip()
         m = re.search(r"\{.*\}", out, re.S)
         if r.returncode or not m:
