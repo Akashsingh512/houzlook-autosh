@@ -27,6 +27,7 @@ So: schedule while the dashboard is open, wait for **Synced with GitHub**, and t
 
 - **New post** (sidebar): drop images or a video, choose platforms and a time, add a caption or press **Generate with AI**, then **Schedule post**.
   1 image is a photo, 2 to 10 images are a carousel, 1 video is a Reel.
+- **Create**: type one topic and choose image, carousel (with the number of slides) or Reel. With **Complete post: words, photos and files** on, the post is made in one go: Claude writes the words, your own photos are used where they fit, Cloudflare makes the missing ones when it is connected, and the finished files are ready to check. **Complete all posts** does the same for every unfinished post of the brand, and **Stop after this post** ends it early. Nothing is published until you approve a post. In **Edit brand** you can list the **Real facts** Postify may use; it takes numbers and promises only from there.
 - **Inbox folder** (Schedule page, **Open folder**): drop files in and they are scheduled for you. Inside it are two folders, and a READ ME file explains them to anyone using the folder:
     - **`1 - Single posts`**: drop photos or videos. Every file becomes its own post. 10 photos give 10 posts, one after another.
     - **`2 - Carousels`**: make a new folder for each carousel and put 2 to 10 photos in it. Each folder is one swipeable post.
@@ -57,7 +58,7 @@ So: schedule while the dashboard is open, wait for **Synced with GitHub**, and t
 | `Inbox/` | Drop zone, local only |
 | `queue/`, `posted/`, `failed/` | Posts waiting, published, and failed |
 | `status.json` | Latest connection health report (values hidden) |
-| `studio.py`, `studio/` | Create: one topic becomes an image, a carousel or a Reel. `design.js` holds the layouts, `render.mjs` makes the files (needs Node.js, ffmpeg and Chrome, Edge or Brave), Claude Code writes the words |
+| `studio.py`, `studio/` | Create: one topic becomes a complete image, carousel or Reel (words, photos, files). `design.js` holds the layouts, `render.mjs` makes the files (needs Node.js, ffmpeg and Chrome, Edge or Brave), Claude Code writes the words and chooses your photos, Cloudflare (optional) makes the missing ones |
 | `studio_data/` | Brands, photos and drafts. Stays on this PC (ignored by Git); a post reaches GitHub only when it is approved |
 | `docs/` | Privacy policy and terms drafts for platform applications |
 

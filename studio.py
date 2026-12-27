@@ -13,6 +13,7 @@ LOCK = threading.RLock()
 JOBS = queue.Queue()
 BUSY = {}           # draft id or "plan:<brand>" -> {"what", "p"}
 NOTES = {}          # brand id -> last planning error
+BATCH = {}          # brand id -> the "Complete all" that is running: {"base", "wait", "was", "now", "done", "noai", "stop"}
 WANTED = {}         # the slide that is waiting for a picture from the browser: {"id", "i", "head", "prompt", "t"}
 CF = "https://api.cloudflare.com/client/v4/accounts/"
 ID = re.compile(r"[a-f0-9]{10}")
@@ -35,7 +36,18 @@ def setup(app):
     for d in drafts():                      # the dashboard was closed in the middle of something
         if d["status"] in ("writing", "making"):
             d["status"] = "draft" if d["slides"] else "idea"
+            d.pop("approve", None)
             save(d)
+            clear_files(d["id"])            # they may be half made
+    for b in brands():                      # logos saved before all their colours were looked at
+        if b["logo"] and "logo_colors" not in b:
+            try:
+                from PIL import Image
+                with Image.open(bdir(b["id"]) / "logo.png") as im:
+                    b.update(logo_look(im.convert("RGBA")))
+                _write(bdir(b["id"]) / "brand.json", b)
+            except Exception:
+                pass
     threading.Thread(target=worker, daemon=True).start()
 
 
@@ -43,7 +55,22 @@ def setup(app):
 def _write(f: Path, obj):
     t = f.with_suffix(".tmp")
     t.write_text(json.dumps(obj, indent=1, ensure_ascii=False), encoding="utf-8")
-    os.replace(t, f)
+    patient(lambda: os.replace(t, f))
+
+
+def patient(do):
+    """Windows refuses for a moment while the file is being read or replaced by another part of the dashboard."""
+    for n in range(40):
+        try:
+            return do()
+        except PermissionError:
+            if n == 39:
+                raise
+            time.sleep(.02)
+
+
+def _read(f: Path):
+    return json.loads(patient(lambda: f.read_text(encoding="utf-8")))
 
 
 def _id(v):
@@ -60,11 +87,11 @@ def brand(b):
     f = bdir(b) / "brand.json"
     if not f.exists():
         raise ValueError("This brand no longer exists")
-    return json.loads(f.read_text(encoding="utf-8"))
+    return _read(f)
 
 
 def brands():
-    out = [json.loads(f.read_text(encoding="utf-8")) for f in (DATA / "brands").glob("*/brand.json")]
+    out = [_read(f) for f in (DATA / "brands").glob("*/brand.json")]
     return sorted(out, key=lambda b: b["created"])
 
 
@@ -72,11 +99,17 @@ def draft(i):
     f = DATA / "drafts" / (_id(i) + ".json")
     if not f.exists():
         raise ValueError("This draft no longer exists")
-    return json.loads(f.read_text(encoding="utf-8"))
+    return _read(f)
 
 
 def drafts():
-    return [json.loads(f.read_text(encoding="utf-8")) for f in (DATA / "drafts").glob("*.json")]
+    out = []
+    for f in (DATA / "drafts").glob("*.json"):
+        try:
+            out.append(_read(f))
+        except FileNotFoundError:           # deleted this very moment
+            pass
+    return out
 
 
 def save(d):
@@ -87,9 +120,11 @@ def out_dir(i):
     return DATA / "out" / _id(i)
 
 
-def new_draft(b, fmt, topic, when=None, note=""):
+def new_draft(b, fmt, topic, when=None, note="", count=0):
     d = {"id": uuid.uuid4().hex[:10], "brand": b["id"], "format": fmt, "topic": topic[:200], "note": note[:400], "when": when, "status": "idea", "error": "",
          "look": b["look"], "music": b["music"], "slides": [], "caption": "", "hashtags": "", "created": time.time(), "rev": 0}
+    if fmt == "carousel" and count:
+        d["count"] = count                  # how many slides the owner asked for
     save(d)
     return d
 
@@ -131,6 +166,8 @@ def clean_brand(d, old):
     for k, n in (("name", 60), ("what", 400), ("tone", 200), ("language", 60), ("site", 80), ("phone", 40), ("tags", 300), ("avoid", 400)):
         if k in d:
             b[k] = txt(d[k], n)
+    if "facts" in d:
+        b["facts"] = "\n".join(t for t in (txt(x, 3000) for x in str(d["facts"] or "").splitlines()) if t)[:3000].strip()
     if not b["name"].replace("*", "").strip():
         raise ValueError("Give the brand a name")
     for k in ("main", "dark", "light", "accent"):
@@ -175,7 +212,32 @@ def open_image(raw):
         raise ValueError("This picture could not be opened. Use a JPG or PNG.")
 
 
-def set_logo(bid, raw):
+def logo_look(im):
+    """The shape of the logo and its main colours along the outside, the ones that must stand out from what is behind it."""
+    from PIL import Image, ImageChops, ImageFilter, ImageOps
+    alpha = im.getchannel("A")
+    near = ImageOps.expand(alpha.point(lambda v: 255 if v < 60 else 0), 4, 255).filter(ImageFilter.MaxFilter(9)).crop((4, 4, im.width + 4, im.height + 4))
+    solid, rgb = alpha.point(lambda v: 255 if v > 200 else 0), im.convert("RGB")
+    flat = ImageChops.difference(rgb.filter(ImageFilter.MaxFilter(3)), rgb.filter(ImageFilter.MinFilter(3))).split()
+    flat = ImageChops.lighter(ImageChops.lighter(*flat[:2]), flat[2]).point(lambda v: 255 if v < 40 else 0)
+    inner = ImageChops.multiply(solid.filter(ImageFilter.MinFilter(3)), flat)
+    for mask in (inner, solid):             # first without the soft blended rim, which is not a colour of the logo
+        edge = Image.new("RGBA", im.size)
+        edge.paste(im, mask=ImageChops.multiply(near, mask))
+        found = sorted(((n, c[:3]) for n, c in edge.getcolors(1 << 24) if c[3] > 200), reverse=True)
+        if sum(n for n, _ in found) > 60:
+            break
+    total, groups = sum(n for n, _ in found), []
+    for n, c in found[:3000]:
+        g = next((g for g in groups if sum((x - y) ** 2 for x, y in zip(g[1], c)) < 70 ** 2), None)
+        if g:
+            g[0] += n
+        else:
+            groups.append([n, c])
+    return {"logo_ratio": round(im.width / im.height, 3), "logo_colors": ["#%02x%02x%02x" % c for n, c in sorted(groups, reverse=True)[:6] if n >= total * .04]}
+
+
+def read_logo(raw):
     im = open_image(raw).convert("RGBA")
     im.thumbnail((900, 900))
     opaque = im.getchannel("A").getextrema()[0] > 250
@@ -201,10 +263,18 @@ def set_logo(bid, raw):
         s = n * (.04 + sat) * (0 if min(r, g, bl) > 232 else 1)
         if s > score:
             best, score = f"#{int(r):02x}{int(g):02x}{int(bl):02x}", s
+    look = logo_look(im)
+    return im, {"logo_opaque": opaque, "logo_color": best, **look, "logo_has_name": look["logo_ratio"] > 2.5}
+
+
+def set_logo(bid, raw, has=""):
+    """has: "1" or "0" when the owner has said whether the name is in the logo, else a wide logo is taken to have it."""
+    im, look = read_logo(raw)
     with LOCK:
         b = brand(bid)
         im.save(bdir(bid) / "logo.png")
-        b.update(logo=f"/studio/logo?brand={bid}&v={int(time.time())}", logo_opaque=opaque, logo_color=best)
+        named = has == "1" if has in ("0", "1") else look["logo_has_name"] or b["logo_has_name"]
+        b.update(look, logo=f"/studio/logo?brand={bid}&v={int(time.time())}", logo_has_name=named)
         _write(bdir(bid) / "brand.json", b)
         return b
 
@@ -215,8 +285,8 @@ def add_photo(bid, raw, name, ai=False):
     f = uuid.uuid4().hex[:12] + ".jpg"
     with LOCK:
         b = brand(bid)
-        if len(b["photos"]) >= 60:
-            raise ValueError("A brand can hold 60 photos. Remove some first.")
+        if sum(bool(p.get("ai")) == ai for p in b["photos"]) >= (300 if ai else 60):      # AI photos never use up the room for real ones
+            raise ValueError(f"A brand can hold {'300 AI' if ai else 60} photos. Remove some first.")
         im.save(bdir(bid) / "photos" / f, quality=90)
         b["photos"].append({"f": f, "name": txt(name, 80), **({"ai": True} if ai else {})})
         _write(bdir(bid) / "brand.json", b)
@@ -250,8 +320,14 @@ def claude(prompt, sheet=None, timeout=240):
 
 
 def about(b):
-    rows = [("Brand", b["name"].replace("*", "")), ("What they do", b["what"]), ("Tone", b["tone"]), ("Language of all text", b["language"]), ("Website", b["site"]), ("Never say or do", b["avoid"])]
+    rows = [("Brand", b["name"].replace("*", "")), ("What they do", b["what"]), ("Tone", b["tone"]), ("Language of all text", b["language"]), ("Website", b["site"]), ("Never say or do", b["avoid"]),
+            ("Real facts from the owner, one per line", "".join("\n- " + x for x in (b.get("facts") or "").splitlines()))]
     return "\n".join(f"{k}: {v}" for k, v in rows if v)
+
+
+FACTS = """
+- The real facts above are the only source: every number, promise, place and material you connect with this brand must come from them or from the brand lines. Never stretch, round, update or combine them.
+- Use at most two or three of the facts in one post, and only where they truly fit the topic. A post does not need any."""
 
 
 RULES = """Rules for the words:
@@ -261,12 +337,27 @@ RULES = """Rules for the words:
 - In "head", put *stars* around the one to three words that matter most, like: Plan the *whole wall* first"""
 
 
-def sheet_of(b):
+def real(b):
+    return [p for p in b["photos"] if not p.get("ai")][-60:]
+
+
+def named(ph):
+    """What the owner called the real photos, when the name says something ("Modular kitchen, 3BHK") and is not just a file name (room1.jpg, IMG_2)."""
+    out = []
+    for n, p in enumerate(ph, 1):
+        name = re.sub(r"\.(jpe?g|png|webp|gif|heic|avif|bmp)$", "", p["name"], flags=re.I)
+        words = [w for w in re.split(r"[\s_,.()-]+", name) if len(w) > 2 and w[0].isalpha() and not re.search(r"\d", w)
+                 and w.lower() not in ("img", "image", "images", "photo", "photos", "pic", "picture", "dsc", "dcim", "dji", "pxl", "mvimg", "whatsapp", "screenshot", "snapchat", "untitled", "copy", "final", "edited", "new")]
+        if not p.get("ai") and len(words) > (name != p["name"]):
+            out.append(f"{n}: {txt(re.sub(r'_+', ' ', name), 80)}")
+    return (" The owner calls some of them (use this to choose the right one): " + "; ".join(out) + ".") if out else ""
+
+
+def sheet_of(b, ph):
     from PIL import Image, ImageDraw, ImageFont
-    ph = b["photos"][-40:]
     if not ph:
-        return None, []
-    n, c = len(ph), 6
+        return None
+    n, c = len(ph), 6 if len(ph) <= 36 else 8
     im = Image.new("RGB", (c * 230, -(-n // c) * 230), "#fff")
     dr = ImageDraw.Draw(im)
     for i, p in enumerate(ph):
@@ -279,7 +370,7 @@ def sheet_of(b):
         dr.text((x + 8, y + 4), str(i + 1), fill="#fff", font=ImageFont.load_default(24))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=82)
-    return buf.getvalue(), ph
+    return buf.getvalue()
 
 
 SPEC = {
@@ -290,24 +381,36 @@ SPEC = {
 }
 
 
-def write(ids, ask=""):
+def write(ids, ask="", full=False):
+    """full: photos and files follow by themselves (see finish), so every slide that can hold a photo gets one described."""
     ds = [draft(i) for i in ids]
     b = brand(ds[0]["brand"])
-    sheet, ph = sheet_of(b)
+    ph, ai = real(b), [p for p in b["photos"] if p.get("ai")]
+    if not full:                            # AI photos may be used again as a mood picture; the ones already in this post always can
+        used, room = {s["photo"] for s in ds[0]["slides"]}, max(0, 40 - len(ph))
+        ph = ph + [p for k, p in enumerate(ai) if p["f"] in used or k >= len(ai) - room]
+    sheet = sheet_of(b, ph)
     fake = [str(i + 1) for i, p in enumerate(ph) if p.get("ai")]
     pics = ("Real photos from this brand are in photos.jpg, each with a number in its corner. Look at it with the Read tool. When a photo truly fits a slide, set \"photo\" to its number. "
-            "Do not use the same photo twice in one post, do not force a photo that does not fit, and never describe something as this brand's finished project unless the photo clearly shows it." + (f" Photos {', '.join(fake)} were made by AI: use them only as a mood picture, never as this brand's work." if fake else "")) if ph else 'There are no photos, so set "photo" to 0.'
+            "Do not use the same photo twice in one post, do not force a photo that does not fit, and never describe something as this brand's finished project unless the photo clearly shows it." + (f" Photos {', '.join(fake)} were made by AI: use them only as a mood picture, never as this brand's work." if fake else "") + named(ph)) if ph else 'There are no photos, so set "photo" to 0.'
     before = ""
     if ask and ds[0]["slides"]:
-        cur = [{k: v for k, v in s.items() if k != "photo"} for s in ds[0]["slides"]]
+        at = {p["f"]: n for n, p in enumerate(ph, 1)}
+        cur = [{**s, "photo": at.get(s["photo"], 0)} for s in ds[0]["slides"]]
         before = f"\nThe current version is:\n{json.dumps({'slides': cur, 'caption': ds[0]['caption']}, ensure_ascii=False)}\nChange it as the owner asks: {ask}\nKeep whatever they did not ask to change.\n"
     note = f"\nNotes for this post: {ds[0]['note']}" if ds[0]["note"] else ""
-    prompt = f"""You write social media posts for this brand.
+    pic = 'for every "cover" and "point" slide whose "photo" is 0' if full else 'for the cover and for the two to four "point" slides that gain most from a photo and have none'
+
+    def spec(d):
+        n = len(d["slides"]) if ask else d.get("count")
+        return SPEC[d["format"]].replace("6 to 8 slides", f"{n} slides, as now, unless the owner asks for another number" if ask else f"EXACTLY {n} slides, counting the cover and the end") if d.get("count") else SPEC[d["format"]]
+
+    prompt = lambda ds: f"""You write social media posts for this brand.
 {about(b)}
 
 Topic: {ds[0]["topic"]}{note}
 {before}
-{RULES}
+{RULES}{FACTS if b.get("facts") else ""}
 
 {pics}
 
@@ -315,27 +418,44 @@ Each slide is an object: {{"layout", "kicker", "head", "text", "icon", "photo", 
 - layout "cover": head up to 8 words, text up to 14 words. "point": head up to 6 words, text up to 22 words. "list": head plus "items", 3 to 5 lines of up to 7 words each.
   "compare": head plus "left" and "right", each {{"title": 1 or 2 words, "items": 2 or 3 lines of up to 7 words}}; the right side is the better choice. "end": head up to 7 words, text up to 14 words, "cta" 2 to 4 words for the button.
 - kicker is an optional few words above the head. Leave it "" unless it adds something.
-- pic: for the cover and for the two to four "point" slides that gain most from a photo and have none: one sentence describing one realistic photo (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
+- pic: {pic}: one sentence describing one realistic photo (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
 - icon is one of: {", ".join(ICONS)}
 Caption: a strong first line, two to four short lines that add something the slides do not say, and a simple call to action. Hashtags: 8 to 12, relevant, as one string.
 
 Reply with ONLY one JSON object with these keys:
-{(chr(10)).join(SPEC[d["format"]] for d in ds)}"""
-    ans = claude(prompt, sheet)
+{(chr(10)).join(spec(d) for d in ds)}"""
+    part = lambda a, d: a.get(d["format"]) if isinstance(a.get(d["format"]), dict) else a if len(ds) == 1 else {}
+    size = lambda x: len(x["slides"]) if isinstance(x.get("slides"), list) else 0
+    ans = claude(prompt(ds), sheet)
     for d in ds:
-        got = ans.get(d["format"]) if isinstance(ans.get(d["format"]), dict) else ans if len(ds) == 1 else {}
+        n, was = d.get("count"), size(part(ans, d))
+        if n and not ask and was != n:      # ask once more, then take what comes closest
+            try:
+                again = claude(prompt([d]) + f"\n\nYour last answer had {was} slides. The carousel must have exactly {n} slides, counting the cover and the end.", sheet)
+                again = again.get(d["format"]) if isinstance(again.get(d["format"]), dict) else again
+                if size(again) and abs(size(again) - n) <= abs(was - n):
+                    ans = {**ans, d["format"]: again}
+            except ValueError:
+                pass
+    for d in ds:
+        got, seen = part(ans, d), {""}
         for s in got.get("slides") or []:
             if isinstance(s, dict):
                 k = str(s.get("photo") or "0")
                 s["photo"] = ph[int(k) - 1]["f"] if k.isdigit() and 0 < int(k) <= len(ph) else ""
-        slides = clean_slides(got.get("slides"), b, d["format"])
+                if s["photo"] in seen:      # never the same photo twice in one post
+                    s["photo"] = ""
+                seen.add(s["photo"])
         with LOCK:
             d = draft(d["id"])
+            slides = clean_slides(got.get("slides"), brand(d["brand"]), d["format"])      # the brand as it is now: a photo may have been removed meanwhile
             if slides:
                 d.update(slides=slides, caption=str(got.get("caption") or "").strip()[:2000], hashtags=clean_tags(f"{b['tags']} {clean_tags(got.get('hashtags'))}"), status="draft", error="", rev=d["rev"] + 1)
                 clear_files(d["id"])
                 items = [{"i": i, "prompt": s["pic"]} for i, s in enumerate(slides) if s["pic"] and not s["photo"] and s["layout"] in ("cover", "point")]
-                if b.get("auto_photos") and keys() and items and not ask:
+                if full:
+                    d["status"] = "writing"
+                elif b.get("auto_photos") and keys() and items and not ask:
                     d["status"] = "writing"
                     JOBS.put(("photo", d["id"], items))
             else:
@@ -360,7 +480,7 @@ The posts go out on these dates, in order: {", ".join(f"{x:%a %d %b %Y}" for x i
 
 Mix: practical tips, mistakes to avoid, choices explained side by side, questions customers really ask, how the work is done. Every topic is specific enough to write a post from, in at most 12 words, and different from the others.
 If a date is a day with a fixed date every year (such as 1 or 26 January, 14 February, 15 August, 25 December) you may use it. Do not mention festivals whose date moves from year to year.
-Never invent offers, prices, awards or client stories.
+Never invent offers, prices, awards or client stories.{FACTS.replace("one post", "one topic") if b.get("facts") else ""}
 "format" is one of: {", ".join(want)}. Use them in a varied order. Use "reel" for things that work as short lines, "carousel" for steps and lists, "image" for one clear idea.
 
 Reply with ONLY: {{"posts": [{{"format": "...", "topic": "...", "note": "one line on the angle"}}]}} with exactly {n} posts."""
@@ -454,15 +574,180 @@ def set_photo(i, n, head, f):
         return True
 
 
+def photo_for(i, n, prompt):
+    d = draft(i)
+    s = d["slides"][n]
+    size = (896, 1600) if d["format"] == "reel" else (1280, 848) if s["layout"] == "point" else (1024, 1280)
+    b = add_photo(d["brand"], ai_photo(prompt, *size), s["head"].replace("*", ""), True)
+    set_photo(i, n, s["head"], b["photos"][-1]["f"])
+
+
 def photos_for(i, items):
-    d, done = draft(i), 0
-    for x in items:
+    for done, x in enumerate(items):
         BUSY[i] = {"what": "photo", "p": done / len(items)}
-        s = d["slides"][x["i"]]
-        size = (896, 1600) if d["format"] == "reel" else (1280, 848) if s["layout"] == "point" else (1024, 1280)
-        b = add_photo(d["brand"], ai_photo(x["prompt"], *size), s["head"].replace("*", ""), True)
-        set_photo(i, x["i"], s["head"], b["photos"][-1]["f"])
-        done += 1
+        photo_for(i, x["i"], x["prompt"])
+
+
+# ---------------------------------------------------------------- complete posts: words, photos and files in one go
+def bare(d):
+    """The slides that can hold a photo and have none."""
+    return [n for n, s in enumerate(d["slides"]) if s["layout"] in ("cover", "point") and not s["photo"]]
+
+
+def pick(i):
+    """For a post that is already written: choose real photos for its slides. The words are not touched."""
+    d = draft(i)
+    b, used = brand(d["brand"]), {s["photo"] for s in d["slides"]}
+    ph, need = [p for p in real(b) if p["f"] not in used], bare(d)
+    if not need or not ph and (not keys() or all(d["slides"][n]["pic"] for n in need)):
+        return
+    look = ("Real photos from this brand are in photos.jpg, each with a number in its corner. Look at it with the Read tool. For each slide, set \"photo\" to the number of a photo that truly fits what the slide says, else 0. "
+            "Do not force a photo that does not fit, and use each photo at most once." + named(ph)) if ph else 'There are no photos, so set "photo" to 0.'
+    rows = "\n".join(f'{n + 1}. {d["slides"][n]["head"]} | {d["slides"][n]["text"]}'.replace("*", "") for n in need)
+    ans = claude(f"""Choose the photos for a social media post that is already written. Do not write or change any words of the post.
+Topic: {d["topic"]}
+
+Slides that need a photo:
+{rows}
+
+{look}
+"pic": when "photo" is 0, one sentence describing one realistic photo for that slide (the subject, materials, light, camera angle). Nothing else: no people, no text, no brand names. Otherwise "".
+
+Reply with ONLY: {{"slides": [{{"slide": 1, "photo": 0, "pic": "..."}}]}} with one entry for each slide listed above.""", sheet_of(b, ph))
+    with LOCK:
+        d = draft(i)
+        for x in ans.get("slides") if isinstance(ans.get("slides"), list) else []:
+            n, k = (str(x.get(w) or "0") if isinstance(x, dict) else "" for w in ("slide", "photo"))
+            n = int(n) - 1 if n.isdigit() else -1
+            if n not in need:
+                continue
+            s, f = d["slides"][n], ph[int(k) - 1]["f"] if k.isdigit() and 0 < int(k) <= len(ph) else ""
+            if f and f not in used and not s["photo"]:
+                used.add(f)
+                s["photo"] = f
+            s["pic"] = s["pic"] or txt(x.get("pic"), 500)
+        have = {p["f"] for p in brand(d["brand"])["photos"]}      # a photo may have been removed meanwhile
+        for s in d["slides"]:
+            s["photo"] = s["photo"] if s["photo"] in have else ""
+        d["rev"] += 1
+        save(d)
+
+
+def ai_fill(i, run):
+    """AI photos for the slides that still have none. A problem never stops the post: what is missing stays a drawing, and the reason is returned."""
+    d, why, row = draft(i), run["noai"], 0
+    need, brandname = bare(d), brand(d["brand"])["name"].replace("*", "")
+    if not need or not keys():
+        return ""
+    made = 0
+    for k, n in enumerate(need):
+        if run["noai"] or row == 2:
+            break
+        BUSY[i] = {"what": "photo", "p": k / len(need)}
+        s = d["slides"][n]
+        try:
+            photo_for(i, n, s["pic"] or re.sub(re.escape(brandname), "", f'{s["head"]} {s["text"]} ({d["topic"]})'.replace("*", ""), flags=re.I))
+            made, row = made + 1, 0
+        except Exception as e:
+            why, row = str(e) if isinstance(e, ValueError) else f"Something went wrong: {e}", row + 1
+            if "used up" in why or "did not accept" in why:     # no use asking again for the posts that follow
+                run["noai"] = why
+            if "reached" in why or "can hold" in why:
+                break
+    if not why or made == len(need):
+        return ""
+    return (f"{made} of {len(need)} AI photos were made. The other slides have a drawing. " if made else "No AI photos could be made, so drawings are used. ") + why
+
+
+def finish(ids, run):
+    """Words if they are missing, then photos, then the files. Never schedules anything."""
+    fresh = [i for i in ids if not draft(i)["slides"]]
+    if fresh:
+        for i in fresh:
+            BUSY[i] = {"what": "writing", "p": 0}
+        write(fresh, "", True)
+        for i in fresh:
+            BUSY.pop(i, None)
+    for i in ids:
+        try:
+            d, note = draft(i), ""
+            if not d["slides"]:
+                raise ValueError(d["error"] or "The answer had no slides in it. Try again.")
+            if i not in fresh and bare(d):
+                BUSY[i] = {"what": "pick", "p": 0}
+                try:
+                    pick(i)
+                except ValueError as e:
+                    note = f"Your own photos could not be chosen. {e} "
+            note += ai_fill(i, run)
+            with LOCK:
+                d = draft(i)
+                d.pop("approve", None)
+                d["status"] = "making"
+                save(d)
+            make(i, run["base"])
+            with LOCK:
+                d = draft(i)
+                d.update(status="ready", error="", hint=note.strip())
+                save(d)
+        except Exception as e:
+            failed(i, e)
+        finally:
+            BUSY.pop(i, None)
+
+
+def finish_all(bid, base, slides=0):
+    with LOCK:
+        at = where()
+        todo = sorted((d for d in state()["drafts"] if d["brand"] == bid and d["id"] not in at and d["status"] in ("idea", "draft")), key=lambda d: (not d["when"], d["when"] or "", d["created"]))
+        if not todo:
+            raise ValueError("Every post of this brand is already complete")
+        ids = [d["id"] for d in todo]
+        start(ids, "writing", slides)
+        new, run = bid not in BATCH, BATCH.setdefault(bid, {"wait": [], "was": {}, "now": None, "done": 0})
+        run.update(base=base, noai="", stop=False)
+        run["wait"] += ids
+        run["was"].update({d["id"]: {"status": d["status"], "error": d["error"], "hint": d.get("hint", ""), "count": d.get("count", 0)} for d in todo})
+        if new:                             # one at a time (leave() queues the next), so the owner's own clicks wait for one post at most
+            JOBS.put(("finish", ids[:1], run))
+    return ids
+
+
+def finish_stop(bid):
+    """The post being made is finished, the waiting ones go back to what they were."""
+    with LOCK:
+        run = BATCH.get(bid)
+        if not run:
+            return
+        for i in run["wait"]:
+            if (DATA / "drafts" / f"{i}.json").exists():
+                save({**draft(i), **run["was"][i], "stopped": True})
+        run["wait"].clear()
+        run["stop"] = True
+        if not run["now"]:
+            BATCH.pop(bid)
+
+
+def take(run, i):
+    """False when this post was taken out of its batch."""
+    with LOCK:
+        if "wait" in run:
+            if i not in run["wait"]:
+                return False
+            run["wait"].remove(i)
+            run["now"] = i
+        return True
+
+
+def leave(run):
+    with LOCK:
+        if "wait" in run:
+            run["now"] = None
+            run["done"] += 1
+            if run["wait"]:
+                JOBS.put(("finish", run["wait"][:1], run))
+            for b in [b for b, x in BATCH.items() if x is run and not run["wait"]]:
+                BATCH.pop(b)
 
 
 # ---------------------------------------------------------------- making the files
@@ -487,6 +772,7 @@ def make(i, base):
     if d["format"] == "reel" and not ff:
         raise ValueError("ffmpeg is not installed on this PC, so the Reel cannot be made.")
     clear_files(i)
+    BUSY[i] = {"what": "making", "p": 0}
     out = out_dir(i)
     out.mkdir(parents=True)
     job = {"base": base, "id": i, "out": str(out), "ffmpeg": ff or "", "chrome": find_browser(), "music": "" if d["music"] == "none" else str(A.BASE / "studio" / "music" / (d["music"] + ".m4a"))}
@@ -531,10 +817,24 @@ def to_queue(d):
     A.schedule_push()
 
 
+def failed(i, e):
+    try:
+        with LOCK:
+            d = draft(i)
+            d.pop("approve", None)
+            made = any(out_dir(i).glob("01.*"))
+            d.update(status="ready" if made else "draft" if d["slides"] else "idea", error=str(e) if isinstance(e, ValueError) else f"Something went wrong: {e}")
+            save(d)
+    except Exception:
+        pass
+
+
 def worker():
     while True:
         kind, arg, extra = JOBS.get()
-        ids = arg if kind == "write" else [arg]
+        ids = arg if kind in ("write", "finish") else [arg]
+        if kind == "finish" and not take(extra, arg[0]):
+            continue
         try:
             if kind == "plan":
                 plan(arg, extra)
@@ -545,6 +845,10 @@ def worker():
                     for i in ids:
                         BUSY[i] = {"what": "writing", "p": 0}
                     write(ids, extra)
+            elif kind == "finish":
+                ids = [i for i in ids if (DATA / "drafts" / f"{i}.json").exists()]
+                if ids:
+                    finish(ids, extra)
             elif kind == "photo":
                 if (DATA / "drafts" / f"{arg}.json").exists():
                     photos_for(arg, extra)
@@ -565,22 +869,15 @@ def worker():
                     d["error"] = ""
                     save(d)
         except Exception as e:
-            msg = str(e) if isinstance(e, ValueError) else f"Something went wrong: {e}"
             if kind == "plan":
-                NOTES[arg] = msg
+                NOTES[arg] = str(e) if isinstance(e, ValueError) else f"Something went wrong: {e}"
             for i in ids if kind != "plan" else []:
-                try:
-                    with LOCK:
-                        d = draft(i)
-                        d.pop("approve", None)
-                        made = any(out_dir(i).glob("01.*"))
-                        d.update(status="ready" if made else "draft" if d["slides"] else "idea", error=msg)
-                        save(d)
-                except Exception:
-                    pass
+                failed(i, e)
         finally:
             for i in ids if kind != "plan" else ["plan:" + arg]:
                 BUSY.pop(i, None)
+            if kind == "finish":
+                leave(extra)
 
 
 # ---------------------------------------------------------------- web
@@ -604,10 +901,14 @@ def state():
             d["status"] = {"queue": "scheduled", "posted": "posted", "failed": "failed"}[at["bucket"]] if at else "ready" if any(out_dir(d["id"]).glob("01.*")) else "draft"
             if at and re.match(r"\d{4}-\d\d-\d\d_\d{4}", at["name"]):
                 d["when"] = f"{at['name'][:10]}T{at['name'][11:13]}:{at['name'][13:15]}"
-        d["files"] = sorted(f.name for f in out_dir(d["id"]).iterdir()) if d["status"] != "making" and out_dir(d["id"]).exists() else []
+        try:
+            d["files"] = sorted(os.listdir(out_dir(d["id"]))) if d["status"] not in ("writing", "making") else []
+        except FileNotFoundError:
+            d["files"] = []
         d["p"] = BUSY.get(d["id"], {}).get("p", 0)
         d["what"] = BUSY.get(d["id"], {}).get("what", "")
-    return {"brands": brands(), "drafts": ds, "planning": [k[5:] for k in BUSY if k.startswith("plan:")], "notes": NOTES, "icons": [i for i in ICONS], "claude": bool(shutil.which("claude")), "ai": bool(keys()), "wanted": WANTED.get("id")}
+    return {"brands": brands(), "drafts": ds, "planning": [k[5:] for k in list(BUSY) if k.startswith("plan:")], "notes": NOTES,
+            "batch": [{"brand": b, "at": r["done"] + 1, "n": r["done"] + bool(r["now"]) + len(r["wait"]), "stop": r["stop"]} for b, r in list(BATCH.items())], "icons": [i for i in ICONS], "claude": bool(shutil.which("claude")), "ai": bool(keys()), "wanted": WANTED.get("id")}
 
 
 def from_helper(h):
@@ -645,18 +946,27 @@ def get(h, u, q):
     return h.send(404, {"error": "not found"})
 
 
-def start(ids, status):
+def slide_count(v):
+    return int(v) if re.fullmatch(r"[5-9]|10", str(v)) else 0
+
+
+def start(ids, status, slides=0):
+    """slides: the number to use for carousels that have no words and no number of their own yet."""
     at = where()
-    for i in ids:
-        if i in at:
-            raise ValueError("This post is already in your schedule, so it can no longer be changed here")
-        with LOCK:
-            d = draft(i)
+    with LOCK:
+        ds = [draft(i) for i in ids]
+        for d in ds:                        # all of them are checked before any is changed
+            if d["id"] in at:
+                raise ValueError("This post is already in your schedule, so it can no longer be changed here")
             if d["status"] in ("writing", "making"):
                 raise ValueError("This one is already being worked on")
             if status == "making" and not d["slides"]:
                 raise ValueError("Write the post first")
-            d.update(status=status, error="")
+        for d in ds:
+            d.update(status=status, error="", hint="")
+            d.pop("stopped", None)
+            if slides and d["format"] == "carousel" and not d["slides"] and not d.get("count"):
+                d["count"] = slides
             save(d)
 
 
@@ -675,7 +985,7 @@ def post(h, u, q):
             return h.send(200, {"prompt": WANTED["prompt"] if fill else "", "t": WANTED["t"]})
     else:
         local_only(h)
-    if act in ("logo", "photo", "ext_photo"):
+    if act in ("logo", "logo_look", "photo", "ext_photo"):
         size = int(h.headers.get("Content-Length", 0))
         if not 0 < size <= 40_000_000:
             raise ValueError("Pictures can be up to 40 MB")
@@ -689,7 +999,9 @@ def post(h, u, q):
             put = set_photo(w["id"], w["i"], w["head"], b["photos"][-1]["f"])
             WANTED.clear()
             return h.send(200, {"ok": True, "placed": put})
-        return h.send(200, set_logo(q.get("brand"), raw) if act == "logo" else add_photo(q.get("brand"), raw, q.get("name", ""), q.get("ai") == "1"))
+        if act == "logo_look":              # only looks at it, for the preview in Edit brand
+            return h.send(200, read_logo(raw)[1])
+        return h.send(200, set_logo(q.get("brand"), raw, q.get("has", "")) if act == "logo" else add_photo(q.get("brand"), raw, q.get("name", ""), q.get("ai") == "1"))
     d = h.json_in()
     if act == "brand":
         return h.send(200, save_brand(d))
@@ -723,10 +1035,21 @@ def post(h, u, q):
             raise ValueError("Type a topic first")
         if not fm:
             raise ValueError("Choose image, carousel or Reel")
-        ids = [new_draft(b, f, t)["id"] for f in fm]
+        ids = [new_draft(b, f, t, count=slide_count(d.get("slides")))["id"] for f in fm]
         start(ids, "writing")
-        JOBS.put(("write", ids, ""))
+        JOBS.put(("finish", ids, {"base": "http://127.0.0.1:%d" % h.server.server_address[1], "noai": ""}) if d.get("complete") else ("write", ids, ""))
         return h.send(200, {"ids": ids})
+    if act == "finish":                     # one post, or every unfinished post of a brand
+        base = "http://127.0.0.1:%d" % h.server.server_address[1]
+        if d.get("brand"):
+            return h.send(200, {"ids": finish_all(brand(d["brand"])["id"], base, slide_count(d.get("slides")))})
+        x = draft(d.get("id"))
+        start([x["id"]], "writing", slide_count(d.get("slides")))
+        JOBS.put(("finish", [x["id"]], {"base": base, "noai": ""}))
+        return h.send(200, {"ids": [x["id"]]})
+    if act == "finish_stop":
+        finish_stop(d.get("brand"))
+        return h.send(200, {"ok": True})
     if act == "plan":
         b = brand(d.get("brand"))
         datetime.fromisoformat(d["start"])
@@ -736,7 +1059,7 @@ def post(h, u, q):
         JOBS.put(("plan", b["id"], d))
         return h.send(200, {"ok": True})
     if act == "write":
-        ids = [_id(i) for i in d.get("ids", [])][:40]
+        ids = [_id(i) for i in dict.fromkeys(d.get("ids", []))][:40]
         start(ids, "writing")
         for i in ids:
             JOBS.put(("write", [i], txt(d.get("ask"), 500)))
@@ -766,6 +1089,7 @@ def post(h, u, q):
                 x["when"] = datetime.fromisoformat(d["when"]).isoformat(timespec="minutes")
             if json.dumps([x["slides"], x["look"], x["music"]]) != looks:       # the finished files no longer match
                 clear_files(x["id"])
+                x["hint"] = ""
                 if x["status"] == "ready":
                     x["status"] = "draft"
             x["rev"] += 1
@@ -801,6 +1125,8 @@ def post(h, u, q):
             (DATA / "keys.json").unlink(missing_ok=True)
         else:
             save_keys(d)
+            for run in list(BATCH.values()):    # a new key: the posts still waiting may ask again
+                run["noai"] = ""
         return h.send(200, {"ok": True})
     if act == "wanted":
         WANTED.clear()

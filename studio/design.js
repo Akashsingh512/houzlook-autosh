@@ -22,7 +22,7 @@ const CSS = `
 .ds .site{position:absolute;left:var(--px);bottom:74px;font-size:36px;opacity:.85}
 .ds .ghost{position:absolute;color:var(--tint2)}.ds svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
 .ds .logo{position:absolute;left:var(--px);display:flex;align-items:center;gap:18px;font:var(--wh) 36px/1 var(--fh);letter-spacing:-.01em}
-.ds .logo img,.ds .biglogo img{height:62px;width:auto;max-width:420px;object-fit:contain}.ds .plate{background:#fff;border-radius:16px;padding:9px 11px}
+.ds .logo img,.ds .biglogo img{height:62px;width:auto;max-width:420px;object-fit:contain}.ds .logo img,.ds .biglogo img{flex:none}.ds .plate{background:#fff;border-radius:16px;padding:9px 11px}
 .ds .box{position:absolute;left:var(--px);right:var(--pr);display:flex;flex-direction:column}
 .ds .box>*{flex:none}
 .ds .kick{font-size:calc(42px*var(--k));margin-bottom:calc(20px*var(--k));opacity:.92}
@@ -59,7 +59,7 @@ function tone(kind, b) {
   const mk = (bg, ink, hl, btn) => ({ bg, ink, hl, onhl: on(hl), btn, onbtn: on(btn), tint: rgba(ink, .075), tint2: rgba(ink, .13), rule: rgba(ink, .17) });
   if (kind === 'main') { const ink = on(main), other = ink === light ? dark : light; return mk(main, ink, con(other, main) >= 3 ? other : ink, con(other, main) >= 3 ? other : ink); }
   if (kind === 'dark') { const hl = push(main, dark, 3.4, light); return mk(dark, light, hl, hl); }
-  if (kind === 'photo') { const hl = push(accent, '#4a4540', 5, '#ffffff'); return { ...mk('#1b1917', '#ffffff', hl, hl), onhl: '#17150f', onbtn: '#17150f', tint: 'rgba(255,255,255,.16)' }; }
+  if (kind === 'photo') { const hl = push(accent, '#4a4540', 5, '#ffffff'); return { ...mk('#1b1917', '#ffffff', hl, hl), photo: 1, onhl: '#17150f', onbtn: '#17150f', tint: 'rgba(255,255,255,.16)' }; }
   const hl = push(main, light, 3.2, dark); return mk(light, dark, hl, hl);
 }
 const ORDER = { editorial: ['light', 'light', 'light', 'light'], bold: ['main', 'light', 'main', 'light'], night: ['dark', 'dark', 'dark', 'dark'] };
@@ -85,12 +85,20 @@ function words(parent, s, cls) {
   });
   return h;
 }
+/* the plate behind the logo: none when every main colour of the logo is easy to see, else white (dark for a logo made of light colours) */
+function plateFor(b, T) {
+  if (b.logo_opaque) return con('#ffffff', T.bg) > 1.25 ? '#ffffff' : '';
+  const cs = b.logo_colors?.length ? b.logo_colors : [b.logo_color || '#888888'], worst = bg => Math.min(...cs.map(c => con(c, bg)));
+  // letters on a photo must also stand out where the photo is brighter
+  if (Math.min(worst(T.bg), T.photo && b.logo_has_name ? worst('#8a8580') : 99) >= 2) return '';
+  return worst(b.colors.dark) > worst('#ffffff') * 1.5 ? b.colors.dark : '#ffffff';
+}
 function lockup(parent, b, cls, T) {
-  const e = E(cls, parent), dark = T.bg;
+  const e = E(cls, parent), big = cls === 'biglogo';
   if (b.logo) {
-    const im = E('', null, null, 'img'); im.src = b.logo;
-    const need = b.logo_opaque ? con('#ffffff', dark) > 1.25 : con(b.logo_color || '#888888', dark) < 2;
-    if (need) { const pl = E('plate', e); pl.append(im); } else e.append(im);
+    const im = E('', null, null, 'img'), pl = plateFor(b, T), r = b.logo_ratio; im.src = b.logo;
+    if (r) { const h = Math.min(b.logo_has_name ? big ? Math.min(230, Math.sqrt(100000 / r)) : Math.min(96, Math.sqrt(26000 / r)) : big ? 128 : 62, (big ? 760 : 440) / r); im.style.height = h.toFixed(1) + 'px'; im.style.width = (h * r).toFixed(1) + 'px'; im.style.maxWidth = 'none'; }
+    if (pl) { const q = E('plate', e); q.style.background = pl; q.append(im); } else e.append(im);
   }
   if (!b.logo || !b.logo_has_name) { const n = E('', e, null, 'span'); String(b.name || '').split('*').forEach((bit, k) => bit && E(k % 2 ? 'hl' : '', n, bit, 'span')); }
   return e;
@@ -114,8 +122,8 @@ function build(p, i, W = 1080, H) {
     c.style.cssText = `width:${big}px;height:${big}px;left:${pos[0] * W}px;top:${pos[1] * H}px`; c.dataset.a = 'deco';
     if (L === 'cover') { const g = icon(s.icon || 'sparkles', d, 1, 'ghost'); const z = reel ? 860 : 720; g.style.cssText = `width:${z}px;height:${z}px;right:${-z * .2}px;top:${reel ? 330 : 40}px`; g.dataset.a = 'draw'; }
   }
-  const lk = L !== 'end' && lockup(d, b, 'logo', split ? { bg: '#2a2724' } : T);
-  if (lk) { lk.style.top = (reel ? 210 : 74) + 'px'; if (split) lk.style.cssText += ';color:#fff;--hl:' + tone('photo', b).hl; }
+  const lk = L !== 'end' && lockup(d, b, 'logo', split ? { bg: '#2a2724', photo: 1 } : T);
+  if (lk) { lk.style.top = (reel ? 210 : 74) - (lk.querySelector('.plate') && b.logo_has_name ? 9 : 0) + 'px'; if (split) lk.style.cssText += ';color:#fff;--hl:' + tone('photo', b).hl; }
   if (!reel && n > 1 && L !== 'end') { if (i === 0) { const w = E('swipe', d, 'Swipe'); w.style.top = '80px'; if (split) w.style.color = '#fff'; icon('arrow', w, 2); } else { const g = E('pg', d, `${i + 1}/${n}`); g.style.top = '88px'; if (split) g.style.color = '#fff'; } }
   const lone = !reel && n === 1 && L !== 'end' && b.site; if (lone) E('site', d, b.site);
   const box = E('box', d); box.style.top = boxTop + 'px'; box.style.bottom = bot + (lone ? 84 : 0) + 'px';

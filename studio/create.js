@@ -23,16 +23,17 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 .cr-icons{display:flex;gap:6px;flex-wrap:wrap}.cr-icons button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;display:grid;place-items:center;padding:0}.cr-icons button.on{border-color:var(--acc);color:var(--acc)}
 .cr-icons svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .cr-col{display:flex;gap:16px;flex-wrap:wrap}.cr-col label{margin:0;display:flex;gap:9px;align-items:center;color:var(--tx)}.cr-col input{width:44px;height:34px;padding:2px;border-radius:9px;cursor:pointer}
+.cr-opt{gap:10px 22px;margin-top:14px}.cr-opt .sw{margin:0}.cr-opt label{margin:0;color:var(--tx)}.cr-opt select{width:auto;padding:6px 10px}
 .cr-ed textarea{min-height:74px}.cr-ed textarea.big{min-height:170px}.cr-sec{border-top:1px solid var(--line);margin-top:22px;padding-top:6px}
 </style>`);
 
-let CR = null, crBrand = localStorage.getItem('crBrand') || '', crView = 'board', crId = null, crSlide = 0, crFm = JSON.parse(localStorage.getItem('crFm') || '["carousel"]'), crTopic = '', crTimer = null, crD = null, crSaveT = null, crPlay = null, crSaving = Promise.resolve(), crForm = null, crWaitPic = null;
+let CR = null, crBrand = localStorage.getItem('crBrand') || '', crView = 'board', crId = null, crSlide = 0, crFm = JSON.parse(localStorage.getItem('crFm') || '["carousel"]'), crFull = localStorage.getItem('crFull') !== '0', crN = localStorage.getItem('crN') || '8', crTopic = '', crTimer = null, crD = null, crSaveT = null, crPlay = null, crSaving = Promise.resolve(), crForm = null, crWaitPic = null;
 const crB = () => CR.brands.find(b => b.id === crBrand) || CR.brands[0], crName = b => b.name.replace(/\*/g, '');
 const crBusy = d => d.status === 'writing' || d.status === 'making';
 const CF = { image: ['Image', 'image'], carousel: ['Carousel', 'layers'], reel: ['Reel', 'film'] }, CLOOK = { editorial: 'Editorial', bold: 'Bold', night: 'Night' };
 const CFONT = { modern: 'Modern', elegant: 'Elegant', friendly: 'Friendly', strong: 'Strong' }, CMUS = { calm: 'Calm', bright: 'Bright', warm: 'Warm', none: 'No music' }, CLAY = { cover: 'Headline', point: 'One point', list: 'List', compare: 'Side by side', end: 'Closing' };
 const CST = { idea: 'Idea', writing: 'Writing', draft: 'Draft', making: 'Making files', ready: 'Files ready', scheduled: 'Scheduled', posted: 'Posted', failed: 'Failed' };
-const crPill = s => `<span class="pill p-${{ scheduled: 'scheduled', posted: 'posted', failed: 'failed', ready: 'posted', idea: 'due' }[s] || 'scheduled'}">${CST[s]}</span>`;
+const crPill = d => `<span class="pill p-${{ scheduled: 'scheduled', posted: 'posted', failed: 'failed', ready: 'posted', idea: 'due' }[d.status] || 'scheduled'}">${crBusy(d) ? { '': 'Waiting', pick: 'Photos', photo: 'Photos' }[d.what] || CST[d.status] : CST[d.status]}</span>`;
 const crPay = d => { const b = CR.brands.find(x => x.id === d.brand); return { format: d.format, look: d.look, slides: d.slides, brand: b, url: f => `/studio/photo?brand=${b.id}&f=${f}` }; };
 const crOpts = (o, v) => Object.entries(o).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');
 
@@ -50,52 +51,63 @@ function crWatch() {
   clearTimeout(crTimer); if (!CR.drafts.some(crBusy) && !CR.planning.length && !crWaitPic) return;
   crTimer = setTimeout(async () => {
     if (tab !== 'create') return;
-    const key = () => JSON.stringify([CR.drafts.map(d => [d.id, d.status, d.rev, d.error]), CR.planning, CR.notes]), was = key(), old = CR.drafts;
+    const key = () => JSON.stringify([CR.drafts.map(d => [d.id, d.status, d.what, d.rev, d.error, d.hint]), CR.planning, CR.notes, CR.batch]), was = key(), old = CR.drafts;
     try { await crLoad(); } catch { return crWatch(); }
     if (tab !== 'create') return;
     if (crWaitPic && CR.wanted !== crWaitPic.id) crArrived();
     if (key() !== was) {
       const mine = CR.drafts.find(d => d.id === crId), before = old.find(d => d.id === crId);
-      for (const d of CR.drafts) { const o = old.find(x => x.id === d.id); if (o && crBusy(o) && !crBusy(d)) d.error ? toast(d.error, 'err') : toast(`${d.topic.slice(0, 50)}: ${d.status === 'scheduled' ? 'approved and scheduled.' : d.status === 'ready' ? 'files are ready.' : 'written.'}`), d.status === 'scheduled' && load(); }
-      if (crView === 'board') { const y = scrollY; crDraw(); scrollTo(0, y); return; }
-      if (crView === 'edit' && (!mine || mine.status !== before?.status || mine.rev !== before?.rev && crBusy(before))) { crD = null; return crDraw(); }
+      for (const d of CR.drafts) { const o = old.find(x => x.id === d.id); if (o && crBusy(o) && !crBusy(d) && !d.stopped) d.error ? toast(d.error, 'err') : (d.status !== 'idea' && d.rev !== o.rev || d.status !== 'draft') && d.status !== 'idea' && toast(`${d.topic.slice(0, 50)}: ${d.status === 'scheduled' ? 'approved and scheduled.' : d.status === 'ready' ? d.hint ? 'files are ready. Some photos are missing.' : 'files are ready.' : 'written.'}`), d.status === 'scheduled' && load(); }
+      if (crView === 'board') { const y = scrollY, t = $('#cr_t'), at = document.activeElement === t && [t.selectionStart, t.selectionEnd]; crDraw(); if (at) { $('#cr_t').focus({ preventScroll: true }); $('#cr_t').setSelectionRange(...at); } scrollTo(0, y); return; }
+      if (crView === 'edit' && (!mine || mine.status !== before?.status || !mine.what !== !before.what || mine.rev !== before?.rev && crBusy(before))) { crD = null; return crDraw(); }
     }
     document.querySelectorAll('[data-prog]').forEach(e => { const d = CR.drafts.find(x => x.id === e.dataset.prog); if (d) e.textContent = crProg(d); });
     crWatch();
   }, 1500);
 }
-const crProg = d => d.what === 'photo' ? `Making photos: ${Math.round(d.p * 100)}%` : d.status === 'writing' ? 'Writing the words...' : d.p > 0 ? `Making the ${d.format === 'reel' ? 'video' : 'pictures'}: ${Math.round(d.p * 100)}%` : 'Waiting to start...';
+const crProg = d => ({ photo: `Making photos: ${Math.round(d.p * 100)}%`, pick: 'Choosing your photos...', writing: 'Writing the words...', making: `Making the ${d.format === 'reel' ? 'video' : 'pictures'}: ${Math.round(d.p * 100)}%` })[d.what] || 'Waiting to start...';
 const crWaitBox = d => `<div class="cr-wait">${ic('refresh', 24)}<span data-prog="${d.id}">${crProg(d)}</span></div>`;
 
 /* ---------- board ---------- */
 function crBoard() {
-  const b = crB(), ds = CR.drafts.filter(d => d.brand === b.id).sort((x, y) => (x.when ? 1 : 0) - (y.when ? 1 : 0) || (x.when || '').localeCompare(y.when || '') || y.created - x.created), ideas = ds.filter(d => d.status === 'idea' && !d.slides.length), plan = CR.planning.includes(b.id);
+  const b = crB(), ds = CR.drafts.filter(d => d.brand === b.id).sort((x, y) => (x.when ? 1 : 0) - (y.when ? 1 : 0) || (x.when || '').localeCompare(y.when || '') || y.created - x.created), open = ds.filter(d => d.status === 'idea' || d.status === 'draft'), run = CR.batch.find(x => x.brand === b.id), plan = CR.planning.includes(b.id);
   const loose = ds.filter(d => !d.when), months = {}; ds.filter(d => d.when).forEach(d => (months[d.when.slice(0, 7)] ??= []).push(d));
   $('#main').innerHTML = `<div class="cr-brands">${CR.brands.map(x => `<button class="cr-b ${x.id === b.id ? 'on' : ''}" onclick="crPick('${x.id}')"><i style="background-image:url('${x.logo}')"></i>${esc(crName(x))}</button>`).join('')}
    <button class="btn ghost sm" onclick="crEditBrand('${b.id}')">${ic('edit', 15)}<span>Edit brand</span></button><button class="btn ghost sm" onclick="crEditBrand('')">${ic('plus', 15)}<span>Add brand</span></button><span class="grow"></span><button class="btn ${CR.ai ? 'ghost' : 'sec'} sm" id="cr_cf" onclick="crConnect()">${ic(CR.ai ? 'check' : 'image', 15)}<span>${CR.ai ? 'Cloudflare connected' : 'Connect Cloudflare (free AI photos)'}</span></button></div>
   <section class="cr-make"><div class="cr-row"><input class="cr-topic" id="cr_t" placeholder="Type one topic, like: small kitchen storage ideas" maxlength="200" value="${esc(crTopic)}"><button class="btn" id="cr_go">${ic('spark', 17)}<span>Create</span></button></div>
    <div class="cr-row" style="margin-top:14px">${Object.entries(CF).map(([k, [l, i]]) => `<button class="chip ${crFm.includes(k) ? 'on' : ''}" aria-pressed="${crFm.includes(k)}" onclick="crFmt('${k}')">${ic(i, 15)}${l}</button>`).join('')}<span class="grow"></span>
    <button class="btn sec" id="cr_plan" ${plan ? 'disabled' : ''}>${ic(plan ? 'refresh' : 'calendar', 16)}<span>${plan ? 'Planning the month...' : 'Plan a month'}</span></button></div>
+   <div class="cr-row cr-opt"><label class="sw"><input type="checkbox" id="cr_full" ${crFull ? 'checked' : ''}><span></span>Complete post: words, photos and files</label>${crFm.includes('carousel') ? `<div class="cr-row"><label for="cr_n">Slides</label><select id="cr_n">${['Auto', 5, 6, 7, 8, 10].map(n => `<option ${String(n) === crN ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}</div>
    ${CR.claude ? '' : `<div class="note warn" style="margin-top:14px">${ic('alert', 16)}<span>Claude Code was not found on this PC, so new posts cannot be written.</span></div>`}
    ${CR.notes[b.id] && !plan ? `<div class="note err" style="margin-top:14px">${ic('alert', 16)}<span>The month plan did not work: ${esc(CR.notes[b.id])}</span></div>` : ''}
    ${b.photos.length ? '' : `<div class="note" style="margin-top:14px">${ic('image', 16)}<span>Add your own project photos in Edit brand and the designs will use them.</span></div>`}</section>
-  ${ideas.length > 1 ? `<div class="bar"><span class="muted">${ideas.length} ideas are waiting to be written.</span><button class="btn sec sm" id="cr_all">Write all ${ideas.length}</button></div>` : ''}
+  ${run ? `<div class="bar" id="cr_run">${ic('refresh', 17)}<b>${run.stop ? 'Finishing this post, then it stops.' : `Making ${run.at} of ${run.n}`}</b>${run.stop ? '' : `<button class="btn sec sm" id="cr_stop">${ic('x', 15)}<span>Stop after this post</span></button>`}</div>`
+    : open.length ? `<div class="bar"><button class="btn" id="cr_all">${ic('spark', 17)}<span>Complete ${open.length > 1 ? `all ${open.length} posts` : '1 post'}</span></button><span class="muted">Words, photos and files. You approve each post after that.</span></div>` : ''}
   ${ds.length ? '' : `<div class="empty"><div class="ring">${ic('spark', 28)}</div><b>No posts here yet</b><span>Type a topic above, or plan a whole month at once. Nothing is published until you approve it.</span></div>`}
   ${loose.length ? `<div class="day"><b>No date yet</b></div><div class="cr-grid">${loose.map(crCard).join('')}</div>` : ''}
   ${Object.entries(months).map(([m, x]) => `<div class="day"><b>${new Date(m + '-01T00:00').toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><span>${x.length} post${x.length > 1 ? 's' : ''}</span></div><div class="cr-grid">${x.map(crCard).join('')}</div>`).join('')}`;
   $('#cr_t').oninput = e => crTopic = e.target.value; $('#cr_t').onkeydown = e => { if (e.key === 'Enter') crCreate(); };
   $('#cr_go').onclick = crCreate; $('#cr_plan').onclick = crPlanAsk;
-  if ($('#cr_all')) $('#cr_all').onclick = async () => { if (await ask(`Write all ${ideas.length} posts?`, `Claude writes them one after another. This uses your own Claude plan's limit, so a big batch can use up a good part of it.`, 'Write them')) crDo('write', { ids: ideas.map(d => d.id) }); };
+  $('#cr_full').onchange = e => { crFull = e.target.checked; localStorage.setItem('crFull', crFull ? '1' : '0'); }; if ($('#cr_n')) $('#cr_n').onchange = e => { crN = e.target.value; localStorage.setItem('crN', crN); };
+  if ($('#cr_all')) $('#cr_all').onclick = () => crAllAsk(b, open); if ($('#cr_stop')) $('#cr_stop').onclick = () => crDo('finish_stop', { brand: b.id });
   document.querySelectorAll('[data-pv]').forEach(h => { const d = ds.find(x => x.id === h.dataset.pv), p = crPay(d), w = h.parentElement.clientWidth, e = Design.build(p, 0); Design.mount(h, e, w, Design.height(d.format)); if (d.format === 'reel') h.style.marginTop = -Math.round((w / 1080 * 1920 - w * 1.25) * .55) + 'px', h.parentElement.style.placeItems = 'start'; Design.fit(e); });
 }
 const crCard = d => `<button class="cr-c" onclick="crOpen('${d.id}')"><span class="fr">${d.slides.length ? `<span data-pv="${d.id}"></span>` : `<span class="idea">${esc(d.topic)}</span>`}<span class="kb">${ic(CF[d.format][1], 13)}${CF[d.format][0]}</span>${crBusy(d) ? crWaitBox(d) : ''}</span>
-  <span class="nm">${esc(d.topic)}</span><span class="mt2">${crPill(d.status)}<span>${d.when ? new Date(d.when).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''}</span>${d.error ? `<span style="color:var(--bad)" title="${esc(d.error)}">${ic('alert', 15)}</span>` : ''}</span></button>`;
+  <span class="nm">${esc(d.topic)}</span><span class="mt2">${crPill(d)}<span>${d.when ? new Date(d.when).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''}</span>${d.error ? `<span style="color:var(--bad)" title="${esc(d.error)}">${ic('alert', 15)}</span>` : d.hint && d.status === 'ready' ? `<span style="color:var(--warn)" title="${esc(d.hint)}">${ic('alert', 15)}</span>` : ''}</span></button>`;
 window.crPick = id => { crBrand = id; localStorage.setItem('crBrand', id); crDraw(); };
 window.crFmt = k => { crFm = crFm.includes(k) ? crFm.filter(x => x !== k) : [...crFm, k]; localStorage.setItem('crFm', JSON.stringify(crFm)); crDraw(); };
 window.crOpen = id => { crId = id; crSlide = 0; crD = null; crView = 'edit'; scrollTo(0, 0); crDraw(); };
 window.crHome = async () => { await crFlush(); crView = 'board'; crD = null; crForm = null; await createView(); };
 async function crDo(act, body) { try { const r = await api('/api/studio/' + act, body); await crLoad(); crD = null; if (tab === 'create') crDraw(); return r; } catch (e) { toast(e.message, 'err'); } }
-async function crCreate() { const b = $('#cr_go'); b.disabled = true; const r = await crDo('create', { brand: crB().id, topic: crTopic, formats: crFm }); if (r) { crTopic = ''; if ($('#cr_t')) $('#cr_t').value = ''; } else if ($('#cr_go')) $('#cr_go').disabled = false; }
+async function crCreate() { const b = $('#cr_go'); b.disabled = true; const r = await crDo('create', { brand: crB().id, topic: crTopic, formats: crFm, slides: +crN || 0, complete: crFull }); if (r) { crTopic = ''; if ($('#cr_t')) $('#cr_t').value = ''; } else if ($('#cr_go')) $('#cr_go').disabled = false; }
+function crAllAsk(b, open) {
+  const m = $('#dlg'), n = open.length, ideas = open.filter(d => !d.slides.length), many = n > 1;
+  m.innerHTML = `<h3>${ic('spark', 20)}Complete ${many ? `all ${n} posts` : 'this post'}?</h3><p class="muted" style="margin:0">Postify writes missing words, adds photos and makes the files, one post after another.</p>
+   <ul style="padding-left:20px;line-height:1.6;margin:12px 0 0"><li>Words that are already written are kept.</li><li>It uses your Claude plan${CR.ai ? " and today's free Cloudflare photos" : '. Cloudflare is not connected, so slides without a fitting photo of yours get a drawing'}. A big batch can use up a good part of it.</li><li><b>Nothing is published</b> until you approve each post.</li></ul>
+   <div class="dact" style="flex-wrap:wrap"><button class="btn ghost" id="al_x">Cancel</button>${ideas.length ? '<button class="btn sec" id="al_w">Only write the words</button>' : ''}<button class="btn" id="al_y">Complete ${many ? `${n} posts` : 'it'}</button></div>`;
+  m.showModal(); $('#al_x').onclick = () => m.close(); $('#al_y').onclick = () => { m.close(); crDo('finish', { brand: b.id, slides: +crN || 0 }); };
+  if ($('#al_w')) $('#al_w').onclick = () => { m.close(); crDo('write', { ids: ideas.map(d => d.id) }); };
+}
 function crPlanAsk() {
   const d = $('#dlg'), t = new Date(nowMs() + 864e5);
   d.innerHTML = `<h3>${ic('calendar', 20)}Plan a month</h3><p class="muted" style="margin:0">Claude suggests topics spread over 30 days. You can change or delete each one, and write them when you like.</p>
@@ -116,6 +128,7 @@ function crBrandForm() {
   <div class="cr-ed" style="grid-template-columns:minmax(0,1fr) minmax(0,300px)"><div><section class="card"><h3 style="margin-top:0">${b.id ? 'Edit ' + esc(crName(b)) : 'Tell Postify about the brand'}</h3>
    ${inp('name', 'Brand name (put *stars* around a part to colour it)', 'HOUZ*LOOK*', 'maxlength="60"')}
    <label for="b_what">What do you do, and for whom?</label><textarea id="b_what" data-k="what" maxlength="400" placeholder="Home interiors for families in Bengaluru: modular kitchens, wardrobes, full homes">${esc(b.what)}</textarea>
+   <label for="b_facts">Real facts Postify may use, one per line</label><textarea id="b_facts" data-k="facts" maxlength="3000" rows="5" placeholder="10 year warranty on modular kitchens&#10;Own factory in Bengaluru">${esc(b.facts || '')}</textarea><p class="muted" style="margin:6px 0 0">When this is filled in, numbers, promises and places in your posts come only from here.</p>
    <div class="grid2"><div>${inp('tone', 'Tone', 'Warm, premium, helpful')}</div><div>${inp('language', 'Language', 'English, Hindi or Hinglish')}</div></div>
    <div class="grid2"><div>${inp('site', 'Website', 'www.example.com')}</div><div>${inp('phone', 'Phone (shown on the last slide)', '')}</div></div>
    ${inp('tags', 'Hashtags for every post', '#yourbrand')}${inp('avoid', 'Never say or do (optional)', 'Do not mention prices')}</section>
@@ -137,14 +150,16 @@ function crBrandForm() {
   show();
   document.querySelectorAll('[data-k]').forEach(e => e.oninput = () => { b[e.dataset.k] = e.value; show(); });
   document.querySelectorAll('[data-c]').forEach(e => e.oninput = () => { b.colors[e.dataset.c] = e.value; show(); });
-  $('#b_lhn').onchange = e => { b.logo_has_name = e.target.checked; show(); }; $('#b_con').onchange = e => b.connected = e.target.checked; $('#b_auto').onchange = e => b.auto_photos = e.target.checked;
-  $('#b_logo').onchange = e => { const f = e.target.files[0]; if (!f) return; b._file = f; const r = new FileReader(); r.onload = () => { b._logo = r.result; show(); }; r.readAsDataURL(f); };
+  $('#b_lhn').onchange = e => { b._named = true; b.logo_has_name = e.target.checked; show(); }; $('#b_con').onchange = e => b.connected = e.target.checked; $('#b_auto').onchange = e => b.auto_photos = e.target.checked;
+  $('#b_logo').onchange = async e => { const f = e.target.files[0]; if (!f) return; b._file = f;      // at once, so a quick Save does not miss it
+    try { const x = await fetch('/api/studio/logo_look', { method: 'POST', body: f }), j = await x.json(); if (!x.ok) throw new Error(j.error); Object.assign(b, j, { logo_has_name: j.logo_has_name || !!b.logo_has_name }); } catch (x) { delete b._file; return toast(x.message, 'err'); }
+    if ($('#b_lhn')) $('#b_lhn').checked = b.logo_has_name; const r = new FileReader(); r.onload = () => { b._logo = r.result; show(); }; r.readAsDataURL(f); };
   $('#b_ph').onchange = async e => { const fs = [...e.target.files]; let n = 0; for (const f of fs) { try { const r = await crUp('photo', b.id, f); b.photos = r.photos; n++; } catch (x) { toast(`${f.name}: ${x.message}`, 'err'); } } if (n) toast(`${n} photo${n > 1 ? 's' : ''} added.`); await crLoad(); if (crView === 'brand') crBrandForm(); };
   $('#b_save').onclick = async () => {
     const t = $('#b_save'); t.disabled = true;
     try {
-      const { _file, _logo, photos, logo, ...send } = b; let r = await api('/api/studio/brand', send);
-      if (_file) { r = await crUp('logo', r.id, _file); if (!b.id && r.logo_color !== '#888888' && b.colors.main === '#2f5d50') r = await api('/api/studio/brand', { id: r.id, colors: { ...r.colors, main: r.logo_color } }); }
+      const { _file, _logo, _named, photos, logo, ...send } = b; let r = await api('/api/studio/brand', send);
+      if (_file) { r = await crUp('logo', r.id, _file, _named || b.logo_has_name ? b.logo_has_name : ''); if (!b.id && r.logo_color !== '#888888' && b.colors.main === '#2f5d50') r = await api('/api/studio/brand', { id: r.id, colors: { ...r.colors, main: r.logo_color } }); }
       crBrand = r.id; localStorage.setItem('crBrand', r.id); const fresh = !b.id; await crLoad(); toast('Brand saved.');
       if (fresh) { crForm = structuredClone(r); crBrandForm(); } else { crForm = null; crView = 'board'; crDraw(); }
     } catch (x) { toast(x.message, 'err'); t.disabled = false; }
@@ -152,7 +167,7 @@ function crBrandForm() {
   if ($('#b_del')) $('#b_del').onclick = async () => { if (await ask('Delete ' + crName(b) + '?', 'This removes the brand, its photos and its drafts from this PC. Posts already in your schedule stay there.', 'Delete', true)) { crView = 'board'; crForm = null; crDo('brand_delete', { id: b.id }); } };
 }
 window.crPhDel = async f => { if (!await ask('Remove this photo?', 'Drafts that use it will lose the picture.', 'Remove', true)) return; try { const r = await api('/api/studio/photo_delete', { brand: crForm.id, f }); crForm.photos = r.photos; await crLoad(); crBrandForm(); } catch (e) { toast(e.message, 'err'); } };
-async function crUp(kind, id, f, ai) { const r = await fetch(`/api/studio/${kind}?brand=${id}&ai=${ai ? 1 : 0}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
+async function crUp(kind, id, f, ai) { const r = await fetch(`/api/studio/${kind}?brand=${id}&${kind === 'logo' ? 'has' : 'ai'}=${ai === '' ? '' : ai ? 1 : 0}&name=${encodeURIComponent(f.name)}`, { method: 'POST', body: f }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
 
 /* ---------- new photos: ChatGPT or Gemini in the browser (the helper types and sends, you pick the picture), or the automatic one ---------- */
 const crPic = (d, s) => `${s.head} ${s.text || ''} (${d.topic})`.replace(/\*/g, '').trim(), crNeeds = s => !s.photo && ['cover', 'point'].includes(s.layout);
@@ -207,19 +222,19 @@ function crEdit() {
   crD ||= structuredClone(src);
   const d = crD, b = CR.brands.find(x => x.id === d.brand), busy = crBusy(d), done = ['scheduled', 'posted', 'failed'].includes(d.status), lock = busy || done;
   crSlide = Math.min(crSlide, Math.max(0, d.slides.length - 1));
-  const back = `<button class="btn ghost sm" onclick="crHome()" style="margin-bottom:14px">${ic('left', 16)}<span>All posts</span></button>`, err = d.error ? `<div class="errbox" style="margin-top:0">${esc(d.error)}</div>` : '';
+  const back = `<button class="btn ghost sm" onclick="crHome()" style="margin-bottom:14px">${ic('left', 16)}<span>All posts</span></button>`, err = d.error ? `<div class="errbox" style="margin-top:0">${esc(d.error)}</div>` : d.hint && !lock ? `<div class="note warn" style="margin-bottom:14px">${ic('alert', 16)}<span>${esc(d.hint)}</span></div>` : '';
   if (!d.slides.length) {
-    $('#main').innerHTML = `${back}${err}<section class="card" style="max-width:640px"><div class="kv">${crPill(d.status)}<span class="muted">${CF[d.format][0]}${d.when ? ', ' + fmtT(d.when) : ''}</span></div>
+    $('#main').innerHTML = `${back}${err}<section class="card" style="max-width:640px"><div class="kv">${crPill(d)}<span class="muted">${CF[d.format][0]}${d.when ? ', ' + fmtT(d.when) : ''}</span></div>
      <label for="e_topic">Topic</label><input id="e_topic" maxlength="200" value="${esc(d.topic)}" ${busy ? 'disabled' : ''}>${d.note ? `<p class="muted">${esc(d.note)}</p>` : ''}
-     <div class="cr-row" style="margin-top:16px"><button class="btn" id="e_write" ${busy ? 'disabled' : ''}>${ic(busy ? 'refresh' : 'spark', 17)}<span ${busy ? `data-prog="${d.id}"` : ''}>${busy ? crProg(d) : 'Write this post'}</span></button><button class="btn ghost" id="e_del" ${busy ? 'disabled' : ''}>${ic('trash', 16)}<span>Delete</span></button></div></section>`;
+     <div class="cr-row" style="margin-top:16px"><button class="btn" id="e_full" ${busy ? 'disabled' : ''}>${ic(busy ? 'refresh' : 'spark', 17)}<span ${busy ? `data-prog="${d.id}"` : ''}>${busy ? crProg(d) : 'Complete this post'}</span></button>${busy ? '' : '<button class="btn sec" id="e_write">Write this post</button>'}<button class="btn ghost" id="e_del" ${busy ? 'disabled' : ''}>${ic('trash', 16)}<span>Delete</span></button></div></section>`;
     $('#e_topic').oninput = e => { d.topic = e.target.value; crTouch(); };
-    $('#e_write').onclick = async () => { await crFlush(); crDo('write', { ids: [d.id] }); }; $('#e_del').onclick = crDelete; return;
+    $('#e_full').onclick = crFinish; if (!busy) $('#e_write').onclick = async () => { await crFlush(); crDo('write', { ids: [d.id] }); }; $('#e_del').onclick = crDelete; return;
   }
   const reel = d.format === 'reel', dis = lock ? 'disabled' : '';
   $('#main').innerHTML = `${back}${err}<div class="cr-ed"><div class="cr-pv"><div class="pvh"><span>${CF[d.format][0]}</span><span id="e_len"></span></div><div class="cr-stage" style="position:relative"><div id="e_pv"></div>${busy ? crWaitBox(d) : ''}</div>
     ${reel ? `<div class="cr-play"><button class="btn sec sm" id="e_play" aria-label="Play">${ic('film', 15)}<span>Play</span></button><input type="range" id="e_seek" min="0" max="1000" value="0" aria-label="Position in the Reel"></div>` : ''}
     <div class="cr-tabs">${d.slides.length > 1 ? d.slides.map((s, i) => `<button class="${i === crSlide ? 'on' : ''}" onclick="crGo(${i})" aria-label="${reel ? 'Scene' : 'Slide'} ${i + 1}">${i + 1}</button>`).join('') : ''}${lock || d.format === 'image' || d.slides.length > 9 ? '' : `<button onclick="crAdd()" aria-label="Add ${reel ? 'scene' : 'slide'}">${ic('plus', 15)}</button>`}</div><div id="e_warn"></div></div>
-   <div><section class="card"><div class="kv" style="margin-top:0">${crPill(d.status)}<b style="overflow-wrap:anywhere">${esc(d.topic)}</b></div>
+   <div><section class="card"><div class="kv" style="margin-top:0">${crPill(d)}<b style="overflow-wrap:anywhere">${esc(d.topic)}</b></div>
      ${lock ? '' : `<div class="cr-row"><input id="e_ask" style="flex:1;min-width:200px" maxlength="500" placeholder="Ask for a change, like: make it shorter and more fun" aria-label="Ask for a change"><button class="btn sec" id="e_re">${ic('spark', 16)}<span>Rewrite</span></button></div>`}
      <div class="grid2"><div><label for="e_look">Look</label><select id="e_look" ${dis}>${crOpts(CLOOK, d.look)}</select></div>${reel ? `<div><label for="e_mus">Music</label><select id="e_mus" ${dis}>${crOpts(CMUS, d.music)}</select></div>` : ''}</div>
      <div id="e_slide" class="cr-sec"></div></section>
@@ -230,6 +245,7 @@ function crEdit() {
   $('#e_cap').oninput = e => { d.caption = e.target.value; crTouch(); }; $('#e_tag').oninput = e => { d.hashtags = e.target.value; crTouch(); };
   if (!lock) { $('#e_re').onclick = async () => { const q = $('#e_ask').value; if (!q.trim() && !await ask('Write it again from the start?', 'The words you have now will be replaced.', 'Write again')) return; await crFlush(); crDo('write', { ids: [d.id], ask: q }); }; $('#e_ask').onkeydown = e => { if (e.key === 'Enter') $('#e_re').click(); }; }
 }
+async function crFinish() { const id = crD.id; await crFlush(); crDo('finish', { id, slides: +crN || 0 }); }
 function crSlideForm(lock) {
   const d = crD, s = d.slides[crSlide], b = CR.brands.find(x => x.id === d.brand), dis = lock ? 'disabled' : '', what = d.format === 'reel' ? 'Scene' : 'Slide';
   const f = (k, l, v, area) => `<label for="s_${k}">${l}</label>${area ? `<textarea id="s_${k}" data-s="${k}" ${dis}>${esc(v)}</textarea>` : `<input id="s_${k}" data-s="${k}" value="${esc(v)}" ${dis}>`}`, L = s.layout;
@@ -238,7 +254,7 @@ function crSlideForm(lock) {
    ${f('head', 'Headline (put *stars* around words to colour them)', s.head)}
    ${L === 'list' ? f('items', 'Lines, one per row', (s.items || []).join('\n'), 1) : L === 'compare' ? `<div class="grid2"><div>${f('lt', 'Left title', s.left?.title)}${f('li', 'Left lines', (s.left?.items || []).join('\n'), 1)}</div><div>${f('rt', 'Right title', s.right?.title)}${f('ri', 'Right lines', (s.right?.items || []).join('\n'), 1)}</div></div>` : f('text', 'Text', s.text, 1)}
    ${L === 'end' ? f('cta', 'Button', s.cta) : f('kicker', 'Small line above (optional)', s.kicker)}
-   ${L === 'end' || lock ? '' : `<label>Photo</label><div class="cr-photos"><button class="cr-ph ${s.photo ? '' : 'on'}" onclick="crPhoto('')">None</button>${b.photos.map(p => `<button class="cr-ph ${s.photo === p.f ? 'on' : ''}" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" aria-label="Photo ${esc(p.name)}" onclick="crPhoto('${p.f}')">${p.ai ? '<span class="ai">AI</span>' : ''}</button>`).join('')}</div>
+   ${L === 'end' || lock ? '' : `<label>Photo</label><div class="cr-photos"><button class="cr-ph ${s.photo ? '' : 'on'}" onclick="crPhoto('')">None</button>${b.photos.filter((p, i) => !p.ai || i >= b.photos.length - 20 || d.slides.some(x => x.photo === p.f)).map(p => `<button class="cr-ph ${s.photo === p.f ? 'on' : ''}" style="background-image:url('/studio/photo?brand=${b.id}&f=${p.f}')" aria-label="Photo ${esc(p.name)}" onclick="crPhoto('${p.f}')">${p.ai ? '<span class="ai">AI</span>' : ''}</button>`).join('')}</div>
     <label for="s_pic">New AI photo: what should it show?</label><textarea id="s_pic" data-s="pic" maxlength="500">${esc(s.pic || crPic(d, s))}</textarea>
     <div class="cr-row" style="margin-top:10px"><button class="btn sec sm" onclick="crWeb('ChatGPT')">${ic('spark', 15)}<span>ChatGPT</span></button><button class="btn sec sm" onclick="crWeb('Gemini')">${ic('spark', 15)}<span>Gemini</span></button><button class="btn sec sm" onclick="crAuto(false)">${ic('image', 15)}<span>Automatic</span></button><button class="btn ghost sm" onclick="$('#s_up').click()">${ic('upload', 15)}<span>Upload</span></button>${d.slides.filter(crNeeds).length > 1 ? `<button class="btn ghost sm" onclick="crAuto(true)">Automatic for all ${d.slides.filter(crNeeds).length} slides without a photo</button>` : ''}<input type="file" id="s_up" accept="image/*" hidden onchange="crTake(this.files[0])"></div>
     ${crWaitPic?.id === d.id && crWaitPic.i === crSlide ? `<div class="note" style="margin-top:12px">${ic('info', 16)}<span>Waiting for the picture from ${crWaitPic.site}. The helper types and sends it for you. When the picture is ready, press <b>Use this picture in Postify</b> there. Without the helper: paste the text, press Send, then copy the picture and press Ctrl+V here. <a href="#" onclick="crNoWait();return false">Cancel</a></span></div>` : ''}`}
@@ -277,12 +293,12 @@ async function crDelete() { if (await ask('Delete this post?', crD.status === 'i
 function crBtns() {
   const el = $('#e_btns'), d = crD; if (!el || !d) return; const src = CR.drafts.find(x => x.id === d.id), b = CR.brands.find(x => x.id === d.brand), busy = crBusy(d), done = ['scheduled', 'posted', 'failed'].includes(d.status), fs = (src?.files || []).filter(f => f !== 'cover.jpg');
   d._pl ||= (S.settings.default_platforms || []).filter(k => platState(k) === 'ok'); d._when ||= d.when && new Date(d.when) > new Date(nowMs() + 6e5) ? d.when : (() => { const t = new Date(nowMs() + 864e5); t.setHours(18, 0, 0, 0); return isoLocal(t); })();
-  const dl = (busy || d.status === 'draft' || !fs.length) ? `<button class="btn sec" id="e_make" ${busy ? 'disabled' : ''}>${ic('down', 16)}<span>Make the files to download</span></button>` : fs.map((f, i) => `<a class="btn sec" style="text-decoration:none" href="/studio/out?id=${d.id}&f=${f}" download="${slugOf(d.topic)}${fs.length > 1 ? '-' + (i + 1) : ''}.${f.split('.')[1]}">${ic('down', 16)}<span>${fs.length > 1 ? i + 1 : f.endsWith('mp4') ? 'Download video' : 'Download picture'}</span></a>`).join('') + (d.format === 'reel' && src.files.includes('cover.jpg') ? `<a class="btn ghost" style="text-decoration:none" href="/studio/out?id=${d.id}&f=cover.jpg" download="${slugOf(d.topic)}-cover.jpg">Cover</a>` : '');
+  const dl = (busy || d.status === 'draft' || !fs.length) ? `${busy ? '' : `<button class="btn sec" id="e_full">${ic('spark', 16)}<span>Complete this post</span></button>`}<button class="btn sec" id="e_make" ${busy ? 'disabled' : ''}>${ic('down', 16)}<span>Make the files to download</span></button>` : fs.map((f, i) => `<a class="btn sec" style="text-decoration:none" href="/studio/out?id=${d.id}&f=${f}" download="${slugOf(d.topic)}${fs.length > 1 ? '-' + (i + 1) : ''}.${f.split('.')[1]}">${ic('down', 16)}<span>${fs.length > 1 ? i + 1 : f.endsWith('mp4') ? 'Download video' : 'Download picture'}</span></a>`).join('') + (d.format === 'reel' && src.files.includes('cover.jpg') ? `<a class="btn ghost" style="text-decoration:none" href="/studio/out?id=${d.id}&f=cover.jpg" download="${slugOf(d.topic)}-cover.jpg">Cover</a>` : '');
   el.innerHTML = done ? `<h3 style="margin-top:0">${d.status === 'posted' ? 'Published' : d.status === 'failed' ? 'This post did not go out' : 'Scheduled for ' + fmtT(d.when)}</h3><p class="muted">${d.status === 'scheduled' ? 'Change its time or caption in Schedule.' : d.status === 'failed' ? 'The reason is in Failed.' : ''}</p><div class="cr-row"><button class="btn" onclick="go('${d.status === 'scheduled' ? 'schedule' : d.status}')">Open ${CST[d.status]}</button>${dl}</div>`
    : `${b.connected ? `<h3 style="margin-top:0">Approve and schedule</h3><label for="e_when">When</label><input type="datetime-local" id="e_when" value="${d._when}" ${busy ? 'disabled' : ''}><label>Where</label><div class="chips">${PLATS.filter(([k]) => platState(k) === 'ok' && (k !== 'youtube' || d.format === 'reel')).map(([k, l]) => `<button class="chip ${d._pl.includes(k) ? 'on' : ''}" aria-pressed="${d._pl.includes(k)}" data-pl="${k}" ${busy ? 'disabled' : ''}>${l}</button>`).join('') || '<span class="muted">No accounts are connected yet.</span>'}</div>` : `<h3 style="margin-top:0">Download</h3><p class="muted">The accounts connected to this Postify belong to another brand, so this post can be downloaded but not scheduled.</p>`}
     <div class="cr-row" style="margin-top:14px">${b.connected ? `<button class="btn" id="e_ok" ${busy ? 'disabled' : ''}>${ic('check', 17)}<span>Approve and schedule</span></button>` : ''}${dl}<span class="grow"></span><button class="btn ghost" id="e_del" ${busy ? 'disabled' : ''}>${ic('trash', 16)}<span>Delete</span></button></div>`;
   if (done || busy) return;
-  $('#e_del').onclick = crDelete; if ($('#e_make')) $('#e_make').onclick = async () => { await crFlush(); crDo('make', { id: d.id }); };
+  $('#e_del').onclick = crDelete; if ($('#e_full')) $('#e_full').onclick = crFinish; if ($('#e_make')) $('#e_make').onclick = async () => { await crFlush(); crDo('make', { id: d.id }); };
   if (!b.connected) return;
   $('#e_when').onchange = e => { d._when = e.target.value; if (d._when) { d.when = d._when; crTouch(); } };
   el.querySelectorAll('[data-pl]').forEach(c => c.onclick = () => { const k = c.dataset.pl; d._pl = d._pl.includes(k) ? d._pl.filter(x => x !== k) : [...d._pl, k]; crBtns(); });
