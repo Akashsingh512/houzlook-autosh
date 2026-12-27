@@ -1,7 +1,6 @@
 /* Postify Live: a phone-friendly page for the queue in this repository. It has no server: the browser talks
    straight to GitHub with the owner's own key, and the "post" workflow publishes what is in queue/. */
 'use strict';
-{
 const REPO = 'Akashsingh512/houzlook-autosh', TZ = 'Asia/Kolkata', PART = 20 * 1048576, MAX = 95 * 1048576;
 const BOT = { name: 'Postify Live', email: 'autoposter@users.noreply.github.com' };   // the repository is public, so the owner's own email stays out of it
 let BRANCH = 'main';
@@ -10,7 +9,7 @@ const MAIN3 = ['instagram', 'facebook', 'threads'];
 const IMG = /\.(jpe?g|png)$/i, VID = /\.(mp4|mov)$/i, PIECE = /^(.+)\.part(\d{3})$/, NAME = /^(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)_([A-Za-z0-9._-]+)$/;
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-let key = '', S = { queue: [], posted: [], failed: [] }, cfg = {}, tab = 'queue', shown = 15, cur = null, busy = false;
+let key = '', S = { queue: [], posted: [], failed: [] }, cfg = {}, status = {}, tab = 'queue', shown = 15, cur = null, busy = false;
 
 // ---------- key ----------
 const store = { get: () => { try { return localStorage.getItem('postifyKey') || sessionStorage.getItem('postifyKey') || ''; } catch { return ''; } },
@@ -48,7 +47,7 @@ const text = t => new Blob([t], { type: 'text/plain' });
 async function readTree() {
   const head = (await gh('GET', `${R}/git/ref/heads/${BRANCH}`)).object.sha;
   const t = await gh('GET', `${R}/git/trees/${head}?recursive=1`);
-  return { head, files: t.tree.filter(f => f.type === 'blob' && /^(queue|posted|failed)\/[^/]+\/[^/]+$|^config\.json$/.test(f.path)) };
+  return { head, files: t.tree.filter(f => f.type === 'blob' && /^(queue|posted|failed)\/[^/]+\/[^/]+$|^(config|status)\.json$/.test(f.path)) };
 }
 // build(tree) returns the changed files; when someone else saved in between, it is built again on top of that
 async function commit(message, build) {
@@ -72,9 +71,10 @@ const iso = m => new Date(m).toISOString().slice(0, 16);
 const say = (w, o) => new Date(ms(w)).toLocaleString('en-IN', { timeZone: 'UTC', ...o });
 const clock = w => say(w, { hour: 'numeric', minute: '2-digit' });
 const dayName = w => { const d = Math.round((ms(w.slice(0, 10) + 'T00:00') - ms(nowIST().slice(0, 10) + 'T00:00')) / 864e5); const long = say(w, { weekday: 'long', day: 'numeric', month: 'long' }); return d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : long; };
+const slots = () => (cfg.auto_slots || ['09:00', '13:00', '18:00']).filter(s => /^\d\d:\d\d$/.test(s)).sort();
 function freeSlot() {
-  const taken = new Set(S.queue.map(p => p.when)), t = nowIST(), slots = (cfg.auto_slots || ['09:00', '13:00', '18:00']).filter(s => /^\d\d:\d\d$/.test(s)).sort();
-  for (let d = 0; d < 60; d++) for (const s of slots) { const w = iso(ms(t.slice(0, 10) + 'T00:00') + d * 864e5).slice(0, 10) + 'T' + s; if (ms(w) > ms(t) + 6e5 && !taken.has(w)) return w; }
+  const taken = new Set(S.queue.map(p => p.when)), t = nowIST();
+  for (let d = 0; d < 60; d++) for (const s of slots()) { const w = iso(ms(t.slice(0, 10) + 'T00:00') + d * 864e5).slice(0, 10) + 'T' + s; if (ms(w) > ms(t) + 6e5 && !taken.has(w)) return w; }
   return iso(ms(t) + 36e5);
 }
 
@@ -89,6 +89,7 @@ async function load(quiet) {
   for (const f of t.files) {
     const [box, name, file] = f.path.split('/'), m = file && NAME.exec(name);
     if (f.path === 'config.json') { want.cfg = f.sha; continue; }
+    if (f.path === 'status.json') { want.st = f.sha; continue; }
     if (!m) continue;
     const p = by[box + '/' + name] ||= { box, name, slug: m[4], when: `${m[1]}T${m[2]}:${m[3]}`, files: {}, head: t.head };
     p.files[file] = f.sha;
@@ -96,11 +97,11 @@ async function load(quiet) {
   const all = Object.values(by).sort((a, b) => ms(a.when) - ms(b.when));
   const next = { sign, queue: all.filter(p => p.box === 'queue'), posted: all.filter(p => p.box === 'posted').reverse(), failed: all.filter(p => p.box === 'failed').reverse() };
   await words([...next.queue, ...next.failed, ...next.posted.slice(0, shown)], want);
-  S = next; draw(); robot();
+  S = next; quiet && FORMS.has(tab) ? counts() : draw(); robot();
 }
 const cache = new Map();          // file id -> its text; a file id never changes its content
 async function words(posts, extra = {}) {
-  const need = new Set(extra.cfg ? [extra.cfg] : []);
+  const need = new Set([extra.cfg, extra.st].filter(Boolean));
   posts.forEach(p => ['caption.txt', 'hashtags.txt', 'post.json', 'error.txt'].forEach(f => p.files[f] && need.add(p.files[f])));
   const ids = [...need].filter(i => !cache.has(i));
   for (let i = 0; i < ids.length; i += 60) {
@@ -110,6 +111,7 @@ async function words(posts, extra = {}) {
     part.forEach((id, k) => cache.set(id, (r.data.repository['f' + k] || {}).text || ''));
   }
   if (extra.cfg) { try { cfg = JSON.parse(cache.get(extra.cfg)); } catch { /* defaults are fine */ } }
+  if (extra.st) { try { status = JSON.parse(cache.get(extra.st)) || {}; } catch { status = {}; } }
   const get = (p, f) => (cache.get(p.files[f]) || '').trim();
   posts.forEach(p => {
     p.caption = get(p, 'caption.txt'); p.tags = p.files['hashtags.txt'] ? get(p, 'hashtags.txt') : (cfg.default_hashtags || ''); p.error = get(p, 'error.txt');
@@ -122,6 +124,7 @@ async function words(posts, extra = {}) {
   });
 }
 const raw = (p, f) => `https://raw.githubusercontent.com/${REPO}/${p.head}/${p.box}/${encodeURIComponent(p.name)}/${encodeURIComponent(f)}`;
+const blobText = async sha => { if (!cache.has(sha)) cache.set(sha, new TextDecoder().decode(dec((await gh('GET', `${R}/git/blobs/${sha}`)).content.replace(/\s/g, '')))); return cache.get(sha); };
 async function robot() {
   try {
     const r = (await gh('GET', `${R}/actions/workflows/post.yml/runs?per_page=1`)).workflow_runs[0], m = Math.max(0, Math.round((Date.now() - Date.parse(r.created_at)) / 6e4));
@@ -136,17 +139,33 @@ function picture(p) {
   if (p.video) { const v = el('video', 'pic'); v.muted = true; v.preload = 'metadata'; v.src = raw(p, p.video) + '#t=1'; return v; }
   return el('span', 'pic', p.joining ? 'Preparing' : p.box === 'posted' ? 'Posted' : 'No file');
 }
-function draw() {
+const FORMS = new Set(['news', 'settings']), VIEWS = { cal: calendarView, act: activityView, news: newsView, settings: settingsView, help: helpView };
+let only = 'All';
+function counts() {
   $('#nq').textContent = S.queue.length || ''; $('#nf').textContent = S.failed.length || '';
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
-  const box = $('#list'), rows = tab === 'posted' ? S.posted.slice(0, shown) : S[tab]; box.replaceChildren();
+  $('#add').hidden = FORMS.has(tab) || tab === 'help';
+}
+function draw() {
+  counts(); const box = $('#list'); box.replaceChildren(); if (VIEWS[tab]) return VIEWS[tab](box);
+  if (tab === 'queue' && S.queue.length) {
+    const n = S.queue.find(p => !going(p) && ms(p.when) > ms(nowIST()));
+    if (n) { const m = Math.round((ms(n.when) - ms(nowIST())) / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); box.append(el('p', 'next', `Next post in ${[d && d + (d > 1 ? ' days' : ' day'), h && h + ' h', !d && m % 60 && m % 60 + ' min'].filter(Boolean).join(' ')}`)); }
+    const c = el('div', 'chips'); ['All', 'Photos', 'Carousels', 'Reels'].forEach(k => c.append(chip(k, only === k, () => { only = k; draw(); }))); if (S.queue.length > 1) box.append(c); else only = 'All';
+  }
+  const rows = tab === 'posted' ? S.posted.slice(0, shown) : tab === 'queue' && only !== 'All' ? S.queue.filter(p => p.kind.startsWith(only.slice(0, -1))) : S[tab];
+  if (!rows.length && tab === 'queue' && S.queue.length) return box.append(el('p', 'hint', `No ${only.toLowerCase()} are scheduled.`));
   if (!rows.length) {
     const e = el('div', 'empty'), t = { queue: ['Nothing is scheduled', 'Press New post to add a photo or a Reel.'], posted: ['Nothing published yet', 'Posts appear here after they go out.'], failed: ['All good', 'Posts that could not be published appear here.'] }[tab];
     e.append(el('b', '', t[0]), t[1]); box.append(e); return;
   }
   let day = '';
   for (const p of rows) {
-    const d = dayName(p.when); if (d !== day) { day = d; box.append(el('h3', '', d)); }
+    const d = dayName(p.when); if (d !== day) { day = d; box.append(el('h3', '', d)); } box.append(row(p));
+  }
+  if (tab === 'posted' && S.posted.length > shown) { const m = el('button', 'ghost', 'Show older posts'); m.type = 'button'; m.onclick = async () => { shown += 20; m.disabled = true; try { await words(S.posted.slice(0, shown)); draw(); } catch (e) { toast(e.message); } }; box.append(m); }
+}
+function row(p) {
     const b = el('button', 'post'), t = el('div'), s = el('small'); b.type = 'button';
     t.append(el('b', '', clock(p.when)), el('p', '', p.caption || 'No caption'), s); b.append(picture(p), t);
     const where = p.plats.map(x => NAMES[x] || x).join(', '), late = going(p);
@@ -154,15 +173,13 @@ function draw() {
     else if (p.box === 'posted') { s.className = 'good'; s.textContent = Object.keys(p.done).length ? 'Published on ' + Object.keys(p.done).map(x => NAMES[x] || x).join(', ') : 'Published'; }
     else if (late) { s.className = 'late'; s.textContent = 'Going out now'; }
     else s.textContent = [p.kind, where].filter(Boolean).join(' · ');
-    b.onclick = () => open(p); box.append(b);
-  }
-  if (tab === 'posted' && S.posted.length > shown) { const m = el('button', 'ghost', 'Show older posts'); m.type = 'button'; m.onclick = async () => { shown += 20; m.disabled = true; try { await words(S.posted.slice(0, shown)); draw(); } catch (e) { toast(e.message); } }; box.append(m); }
+    b.onclick = () => open(p); return b;
 }
 
 // ---------- one post ----------
 const chip = (label, on, fn) => { const b = el('button', '', label); b.type = 'button'; b.setAttribute('aria-pressed', !!on); b.onclick = () => fn(b); return b; };
-function open(p) {
-  cur = { p, files: [], plats: new Set(p ? p.plats : (cfg.default_platforms || MAIN3)), url: [] };
+function open(p, at) {
+  cur = { p, files: [], plats: new Set(p ? p.plats : (cfg.default_platforms || MAIN3).filter(x => connected().has(x))), url: [] };
   const out = p && going(p), ro = p && (p.box === 'posted' || out), bad = p && p.box === 'failed';
   $('#st').textContent = !p ? 'New post' : out ? 'Going out now' : ro ? 'Published post' : bad ? 'Try this post again' : 'Scheduled post';
   $('#pickbox').hidden = !!p; $('#coverbox').hidden = $('#fitbox').hidden = true; $('#files').value = '';
@@ -170,17 +187,19 @@ function open(p) {
   if (p) { p.images.forEach(f => { const i = el('img'); i.alt = ''; i.src = raw(p, f); $('#media').append(i); });
     if (p.video) { const v = el('video'); v.controls = true; v.playsInline = true; v.preload = 'metadata'; if (p.cover) v.poster = raw(p, p.cover); v.src = raw(p, p.video) + (p.cover ? '' : '#t=1'); $('#media').append(v); } }
   $('#cap').value = p ? p.caption : ''; $('#tags').value = p ? p.tags : (cfg.default_hashtags || ''); count();
-  const done = p ? Object.keys(p.done) : [];
-  $('#plats').replaceChildren(...[...new Set([...MAIN3, ...cur.plats])].map(x => { const b = chip((NAMES[x] || x) + (done.includes(x) ? ' (done)' : ''), cur.plats.has(x), b => { const on = !cur.plats.has(x); on ? cur.plats.add(x) : cur.plats.delete(x); b.setAttribute('aria-pressed', on); }); b.disabled = ro || done.includes(x); return b; }));
-  const slot = freeSlot(); cur.now = false;
-  const quick = [chip(`Next free time: ${dayName(slot)}, ${clock(slot)}`, !p, b => pick(b, slot)), chip('Post now', false, b => pick(b, null))];
+  const done = p ? Object.keys(p.done) : [], on = connected(); $('#ai').hidden = ro; $('#copycap').hidden = !p; kitView($('#kit'), p);
+  $('#plats').replaceChildren(...[...new Set([...Object.keys(NAMES), ...cur.plats])].map(x => { const b = chip((NAMES[x] || x) + (done.includes(x) ? ' (done)' : ''), cur.plats.has(x), b => { const on = !cur.plats.has(x); on ? cur.plats.add(x) : cur.plats.delete(x); b.setAttribute('aria-pressed', on); notes(); }); b.disabled = ro || done.includes(x) || (!on.has(x) && !cur.plats.has(x)); return b; })); notes();
+  const slot = freeSlot(), t = nowIST(), day = n => iso(ms(t.slice(0, 10) + 'T00:00') + n * 864e5).slice(0, 10); cur.now = false;
+  const times = [['In 1 hour', iso(ms(t) + 36e5)], ['Today, 6 pm', day(0) + 'T18:00'], ['Tomorrow, 9 am', day(1) + 'T09:00'], ['Tomorrow, 6 pm', day(1) + 'T18:00']].filter(x => ms(x[1]) > ms(t) + 3e5 && x[1] !== slot);
+  const quick = [chip(`Next free time: ${dayName(slot)}, ${clock(slot)}`, !p && !at, b => pick(b, slot)), ...times.map(([n, w]) => chip(n, false, b => pick(b, w))), chip('Post now', false, b => pick(b, null))];
   const pick = (b, w) => { quick.forEach(q => q.setAttribute('aria-pressed', q === b)); cur.now = !w; if (w) $('#when').value = w; $('#when').hidden = !w; label(); };
   $('#quick').replaceChildren(...quick); $('#quick').hidden = ro; $('#when').hidden = false;
-  $('#when').value = p && !bad ? p.when : slot; $('#when').min = nowIST(); $('#when').oninput = () => quick.forEach(q => q.setAttribute('aria-pressed', false));
+  $('#when').value = p && !bad ? p.when : at || slot; $('#when').min = nowIST(); $('#when').oninput = () => quick.forEach(q => q.setAttribute('aria-pressed', false));
   if (bad) quick[0].setAttribute('aria-pressed', true);
   ['#cap', '#tags', '#when'].forEach(s => $(s).disabled = ro); $('#save').hidden = ro; $('#del').hidden = !p || ro; label();
   $('#sheet').showModal(); $('#sheet').scrollTop = 0;
 }
+const notes = () => { $('#pnote').textContent = [...[...cur.plats].map(k => XNOTE[k]), connected().size < Object.keys(NAMES).length && 'Grey ones are not connected yet.'].filter(Boolean).join(' '); };
 const label = () => { $('#save').textContent = cur.now ? 'Post now' : cur.p && cur.p.box === 'queue' ? 'Save changes' : 'Schedule post'; };
 const count = () => { const n = $('#cap').value.length + $('#tags').value.length + 2; $('#cc').textContent = `${n} of 2200`; };
 function oops(where, m) { const e = $(where); e.textContent = m || ''; e.hidden = !m; if (m && where === '#editErr') e.scrollIntoView({ block: 'nearest' }); }
@@ -208,10 +227,18 @@ async function chosen() {
       e.onloadeddata = () => { if (cur.el !== e) return; $('#cov').value = Math.min(1000, 1500 / (e.duration || 1)); $('#coverbox').hidden = !e.videoWidth; seek(); };
     } else {
       if (fs.length > 10) throw new Oops('A carousel can have at most 10 photos.');
-      const imgs = await Promise.all(fs.map(loadImg)); cur.imgs = imgs; box.append(...imgs); $('#fitbox').hidden = !imgs.some(odd);
+      const imgs = await Promise.all(fs.map(loadImg)); cur.imgs = imgs; shots();
     }
   } catch (e) { $('#files').value = ''; box.replaceChildren(); oops('#editErr', e.message); }
 }
+function shots() {              // the chosen photos, in posting order
+  $('#fitbox').hidden = !cur.imgs.some(odd);
+  $('#media').replaceChildren(...cur.imgs.map((im, i) => { const d = el('div', 'shot'), a = el('div', 'chips'); im.alt = `Photo ${i + 1}`;
+    if (i) { const l = btn('‹', () => { cur.imgs.splice(i - 1, 0, cur.imgs.splice(i, 1)[0]); shots(); }); l.setAttribute('aria-label', `Move photo ${i + 1} earlier`); a.append(l); }
+    if (cur.imgs.length > 1) { const x = btn('✕', () => { cur.imgs.splice(i, 1); shots(); }); x.setAttribute('aria-label', `Remove photo ${i + 1}`); a.append(x); }
+    d.append(im, a); return d; }));
+}
+const aiPrompt = () => `You are the social media manager for this brand. ${cfg.brand_note || ''}\nLook at the photo or video I attached. My idea: ${$('#cap').value.trim() || '(none)'}\n\nWrite ONE Instagram and Facebook caption: a strong first line, 2 to 4 short lines and a clear call to action, ${cfg.caption_emojis ? 'with light emoji use' : 'with no emojis'}. Do not invent prices, offers, phone numbers or facts. Then, on a separate line, give 15 relevant hashtags, including the brand name.`;
 const seek = () => { if (cur.el) cur.el.currentTime = Math.min(cur.el.duration - .05, $('#cov').value / 1000 * cur.el.duration) || 0; };
 async function coverJpg() {
   const e = cur.el; if (!e || !e.videoWidth) return null;
@@ -343,6 +370,7 @@ $('#out').onclick = () => { store.clear(); cache.clear(); S = { queue: [], poste
 $('#reload').onclick = () => fresh();
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; draw(); });
 $('#add').onclick = () => open(null); $('#close').onclick = () => { if (!busy) shut(); }; $('#sheet').oncancel = e => { if (busy) e.preventDefault(); };
+$('#ai').onclick = () => copy(aiPrompt(), 'Copied. Paste it in ChatGPT or Claude with your photo.'); $('#copycap').onclick = () => copy([$('#cap').value.trim(), $('#tags').value.trim()].filter(Boolean).join('\n\n'), 'Caption copied');
 $('#files').onchange = chosen; $('#cov').oninput = seek; $('#cap').oninput = $('#tags').oninput = count; $('#save').onclick = save; $('#del').onclick = remove; $('#edit').onsubmit = e => e.preventDefault();
 addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && key && !$('#app').hidden && !$('#sheet').open) fresh(true); });
@@ -351,4 +379,3 @@ $('#rn').textContent = REPO.split('/')[1];
 $('#mk').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: 'Postify Live', description: 'Lets the Postify Live page schedule posts', target_name: REPO.split('/')[0], expires_in: '365', contents: 'write', actions: 'write' });
 key = store.get();
 if (key) enter().catch(e => { if ([401, 404].includes(e.status)) { store.clear(); gate(e.message); } else { $('#gate').hidden = true; $('#app').hidden = $('#bar').hidden = false; const b = el('div', 'empty'); b.append(el('b', '', 'Your posts did not load'), e.message); $('#list').replaceChildren(b); } }); else gate();
-}

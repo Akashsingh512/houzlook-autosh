@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: https://raw.githubusercontent.com; media-src blob: https://raw.githubusercontent.com; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: https://raw.githubusercontent.com https://erp.houzlook.com; media-src blob: https://raw.githubusercontent.com; connect-src https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0a0c10">
@@ -70,8 +70,13 @@
   <div class="wrap">
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="queue">Scheduled <i id="nq"></i></button>
+      <button role="tab" data-tab="cal">Calendar</button>
       <button role="tab" data-tab="posted">Published</button>
       <button role="tab" data-tab="failed">Failed <i id="nf"></i></button>
+      <button role="tab" data-tab="act">Activity</button>
+      <button role="tab" data-tab="news">Newsletter</button>
+      <button role="tab" data-tab="settings">Settings</button>
+      <button role="tab" data-tab="help">Help</button>
     </div>
     <div id="list" aria-live="polite"></div>
   </div>
@@ -89,16 +94,20 @@
   <div id="coverbox" hidden><label for="cov">Thumbnail: slide to choose the picture</label><input type="range" id="cov" min="0" max="1000" value="0"></div>
   <label for="cap">Caption <span id="cc"></span></label>
   <textarea id="cap" rows="5"></textarea>
+  <div class="chips"><button class="ghost" id="ai" type="button">Copy AI prompt</button><button class="ghost" id="copycap" type="button">Copy caption</button></div>
   <label for="tags">Hashtags</label>
   <textarea id="tags" rows="2"></textarea>
-  <fieldset><legend>Post to</legend><div class="chips" id="plats"></div></fieldset>
+  <fieldset><legend>Post to</legend><div class="chips" id="plats"></div><p class="hint" id="pnote"></p></fieldset>
   <fieldset><legend>When (India time)</legend><div class="chips" id="quick"></div><input type="datetime-local" id="when" aria-label="Date and time"></fieldset>
+  <details id="kit" hidden></details>
   <p class="err" id="editErr" role="alert" hidden></p>
   <div id="prog" hidden><div><i></i></div><span></span></div>
   <div class="acts"><button class="bad" id="del" type="button">Delete</button><button class="main" id="save" type="button"></button></div>
 </form></dialog>
 <dialog id="ask"><h2></h2><p></p><div class="acts"><button class="ghost" value="no" type="button">Cancel</button><button class="main" value="yes" type="button"></button></div></dialog>
 <div id="toast" role="status" hidden></div>
+<script src="news.js"></script>
+<script src="more.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

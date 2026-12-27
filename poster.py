@@ -774,9 +774,20 @@ def mask(s, keep=5):
     return s[:keep] + "*" * max(4, min(len(s) - keep, 18)) if s else ""
 
 
+def connected():
+    """Names of the platforms that have their keys saved, for the Postify Live page."""
+    c = lambda *names: all(conf(n.lower(), n) for n in names)
+    on = {"instagram": TOKEN and IG_ID, "facebook": TOKEN and PAGE_ID, "threads": THREADS_TOKEN and THREADS_ID,
+          "linkedin": LI_TOKEN and LI_ORG, "youtube": YT_ID and YT_SECRET and YT_REFRESH,
+          "pinterest": (PIN_ACCESS or c("PINTEREST_REFRESH_TOKEN")) and c("PINTEREST_BOARD_ID"),
+          "tumblr": c("TUMBLR_TOKEN", "TUMBLR_BLOG"), "bluesky": c("BLUESKY_HANDLE", "BLUESKY_APP_PASSWORD"),
+          "flickr": c("FLICKR_TOKEN"), "reddit": c("REDDIT_CLIENT_ID", "REDDIT_PASSWORD")}
+    return [k for k, v in on.items() if v]
+
+
 def verify():
     """Check the saved credentials with Meta and write a masked, public-safe summary to status.json."""
-    st = {"checked_at": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "ok": False, "problems": []}
+    st = {"checked_at": datetime.now(TZ).strftime("%Y-%m-%d %H:%M"), "ok": False, "problems": [], "connected": connected()}
     try:
         d = requests.get(f"{GRAPH}/debug_token", params={"input_token": TOKEN, "access_token": TOKEN},
                          timeout=30).json().get("data", {})
