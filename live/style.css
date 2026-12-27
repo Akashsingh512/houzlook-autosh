@@ -16,6 +16,7 @@ button:disabled{opacity:.5;cursor:default}.ghost{background:none;border:1px soli
 form{display:grid;gap:12px}label,legend{font-weight:600;font-size:15px}
 input:not([type=checkbox],[type=range],[type=file]),textarea,select{width:100%;padding:11px 13px;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:16px;resize:vertical}
 .check{display:flex;gap:10px;align-items:center;font-weight:500;min-height:40px}.check input{width:20px;height:20px;accent-color:var(--acc)}
+#keybox,#newpw{display:grid;gap:12px}#newpw p{font-size:14.5px}.link{background:none;color:var(--acc);font-weight:500;font-size:15px;padding-inline:0}
 .err{color:var(--bad)!important;font-weight:600;font-size:15px}
 details{border-top:1px solid var(--line);padding-top:12px;font-size:15px}summary{cursor:pointer;font-weight:600;min-height:32px}ol{padding-left:20px;display:grid;gap:7px}
 .tabs{display:flex;gap:6px;padding-block:16px;overflow-x:auto;scrollbar-width:none}.tabs button{flex:none;background:none;color:var(--mut)}.tabs [aria-selected=true]{background:var(--up);color:var(--tx)}
@@ -35,7 +36,7 @@ dialog{border:1px solid var(--line);border-radius:22px;background:var(--sf);colo
 input[type=range]{width:100%;height:40px;accent-color:var(--acc)}#coverbox,#fitbox{display:grid;gap:6px}
 fieldset{border:0;padding:0;margin:0;display:grid;gap:9px}legend{margin-bottom:8px}.chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{border:1px solid var(--line);background:none;font-weight:500;font-size:15px}.chips [aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--ink);font-weight:600}
-#cc{font-weight:400;color:var(--mut);float:right}.acts{display:flex;gap:10px;justify-content:flex-end}.acts .main{flex:1;min-height:50px}
+#cc{font-weight:400;color:var(--mut);float:right}.acts{display:flex;gap:10px;justify-content:flex-end}.two>*{flex:1}.acts .main{flex:1;min-height:50px}
 #prog{display:grid;gap:6px;font-size:15px;color:var(--mut)}#prog div{height:10px;border-radius:9px;background:var(--up);overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
 #ask{padding:22px;width:min(400px,calc(100vw - 32px))}#ask p{color:var(--mut);margin:8px 0 20px}
 #toast{position:fixed;left:50%;translate:-50% 0;bottom:calc(92px + env(safe-area-inset-bottom));background:var(--tx);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:9;width:max-content;max-width:calc(100vw - 32px);text-align:center}

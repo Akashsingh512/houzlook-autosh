@@ -31,7 +31,7 @@ function gh(method, path, body, onUp) {
   return new Promise((done, fail) => {
     const x = new XMLHttpRequest();
     x.open(method, 'https://api.github.com' + path + (method === 'GET' ? (path.includes('?') ? '&' : '?') + '_=' + Date.now() : ''));
-    x.setRequestHeader('Authorization', 'Bearer ' + key);
+    if (key) x.setRequestHeader('Authorization', 'Bearer ' + key);
     x.setRequestHeader('Accept', 'application/vnd.github+json');
     if (body) x.setRequestHeader('Content-Type', 'application/json');
     if (onUp) x.upload.onprogress = e => onUp(e.loaded / e.total);
@@ -286,16 +286,58 @@ const shut = () => { cur.url.forEach(u => URL.revokeObjectURL(u)); cur.el = null
 const ask = (h, t, yes) => new Promise(r => { const d = $('#ask'), [no, ok] = d.querySelectorAll('button'); d.querySelector('h2').textContent = h; d.querySelector('p').textContent = t; ok.textContent = yes; ok.onclick = () => { r(true); d.close(); }; no.onclick = () => d.close(); d.onclose = () => r(false); d.showModal(); });
 let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 5000); };
 
+// ---------- the password: it locks the GitHub key, and the locked key is kept in the repository ----------
+// Anyone can download the locked key and try passwords on it, so weak ones are refused and every try is made slow.
+const LOCK = 'live-key.json', ROUNDS = 1500000;
+const WORDS = ('apple arrow autumn badge baker bamboo banana basket beach bell berry bird blanket blue board boat bottle bread brick bridge brown brush bucket butter button cabin cactus camel camera candle canvas carpet carrot castle cedar chair chalk cherry chess circle clay clock cloud clover coat coconut coffee copper coral corner cotton cricket crown cup curtain daisy dancer desert desk diamond dinner dolphin donkey door dragon drum eagle earth east echo eight elbow engine evening falcon family farm feather fern field finger fire fish five flag flame flower flute forest fork fountain fox frame frog garden garlic gate giant ginger glass globe goat gold grape grass green guitar hammer harbor hat hazel helmet hill honey horse house ice island ivory jacket jasmine jelly jewel jungle kettle kite kitten ladder lake lamp lantern leaf lemon letter light lily lion lotus lunch magnet mango maple marble market meadow melon metal middle milk mint mirror monkey moon morning mountain museum napkin needle nest night nine north number oak ocean olive onion orange orchid otter owl paddle paint palace palm panda paper parrot peach peacock pearl pebble pencil pepper piano picnic pillow pine planet plate pocket pond potato prince pumpkin purple puzzle quilt rabbit radio rain rainbow ribbon rice river road robin rocket roof root rope rose ruby saddle sail salt sand scarf school seed seven shadow sheep shell ship silver singer sky snow soap sofa spice spoon spring square star station stone storm summer sun swan table tea teapot temple tiger tomato tower train tree tulip turtle umbrella valley vanilla velvet village violet violin wagon wall walnut water whale wheat wheel whistle white willow window winter wolf wood yellow yogurt zebra').split(' ');
+const suggest = () => [...crypto.getRandomValues(new Uint32Array(6))].map(n => WORDS[n % WORDS.length]).join('-');
+const weak = p => p.length < 16 || new Set(p.toLowerCase()).size < 8 || /houz|postify|akash|password|qwerty|12345|instagram/i.test(p);
+const enc = u => btoa(String.fromCharCode(...new Uint8Array(u))), dec = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+async function lockKey(pass, salt, rounds) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.normalize('NFKC').trim()), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function savePassword(pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lockKey(pass, salt, ROUNDS), new TextEncoder().encode(key));
+  const t = JSON.stringify({ v: 1, rounds: ROUNDS, salt: enc(salt), iv: enc(iv), data: enc(data) });
+  const sha = (await gh('POST', `${R}/git/blobs`, { content: t, encoding: 'utf-8' })).sha;
+  await commit('new password for Postify Live', () => [put(LOCK, sha)]); return JSON.parse(t);
+}
+async function readLock() { return JSON.parse(atob((await gh('GET', `${R}/contents/${LOCK}`)).content.replace(/\s/g, ''))); }
+
 // ---------- signing in ----------
-function gate(m) { key = ''; $('#app').hidden = $('#bar').hidden = true; $('#gate').hidden = false; oops('#gateErr', m); }
+let locked = null;
+function mode(m) { $('#passin').hidden = m !== 'pass'; $('#keybox').hidden = m !== 'key'; $('#toPass').hidden = !locked; if (m === 'key' && !$('#np').value) $('#np').value = suggest(); }
+async function gate(m, want) {
+  key = ''; $('#app').hidden = $('#bar').hidden = true; $('#gate').hidden = false; oops('#gateErr', m);
+  if (!locked) { try { locked = await readLock(); } catch (e) { if (e.status === 404) want = 'key'; } }
+  if (!key) mode(want || 'pass');
+}
 async function enter() {
   await gh('GET', R); $('#gate').hidden = true; $('#app').hidden = $('#bar').hidden = false; await load();
 }
-$('#signin').onsubmit = async e => {
-  e.preventDefault(); key = $('#key').value.trim(); oops('#gateErr'); $('#enter').disabled = true;
-  try { await gh('POST', `${R}/git/blobs`, { content: 'ok', encoding: 'utf-8' });      // proves that this key may save
-    store.set(key, $('#keep').checked); $('#key').value = ''; await enter(); } catch (x) { store.clear(); gate(x.message); } finally { $('#enter').disabled = false; }
+const prove = () => gh('POST', `${R}/git/blobs`, { content: 'ok', encoding: 'utf-8' });      // proves that this key may save
+const working = (b, on, t) => { $(b).disabled = on; $(b).textContent = on ? t : 'Sign in'; };
+$('#passin').onsubmit = async e => {
+  e.preventDefault(); oops('#gateErr'); working('#enter2', true, 'Checking…');
+  try {
+    locked = await readLock().catch(x => { if (locked) return locked; throw x.status === 404 ? new Oops('No password has been made yet. Sign in with a GitHub key first.') : x; });
+    let k; try { k = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dec(locked.iv) }, await lockKey($('#pw').value, dec(locked.salt), locked.rounds), dec(locked.data))); } catch { throw new Oops('That password is not right.'); }
+    key = k; try { await prove(); } catch (x) { if (x.status === 401) { store.clear(); await gate('The password is right, but the GitHub key behind it has expired or was deleted. Make a new key below.', 'key'); return; } throw x; }
+    store.set(key, $('#keep2').checked); $('#pw').value = ''; await enter();
+  } catch (x) { store.clear(); await gate(x.message, 'pass'); } finally { working('#enter2', false); }
 };
+$('#signin').onsubmit = async e => {
+  e.preventDefault(); oops('#gateErr'); const pass = $('#mkpw').checked ? $('#np').value.trim() : '';
+  if ($('#mkpw').checked && weak(pass)) return oops('#gateErr', 'This password is too easy to guess. Use at least 16 characters without your name or brand, or press “Suggest another”.');
+  key = $('#key').value.trim(); working('#enter', true, 'Signing in…');
+  try { await prove(); if (pass) locked = await savePassword(pass);
+    store.set(key, $('#keep').checked); $('#key').value = $('#np').value = ''; await enter(); if (pass) toast('Password saved. Use it on your other devices.'); } catch (x) { store.clear(); await gate(x.message, 'key'); } finally { working('#enter', false); }
+};
+$('#toKey').onclick = () => { oops('#gateErr'); mode('key'); }; $('#toPass').onclick = () => { oops('#gateErr'); mode('pass'); };
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText($('#np').value.trim()); toast('Password copied'); } catch { $('#np').select(); } };
+$('#again').onclick = () => { $('#np').value = suggest(); }; $('#mkpw').onchange = () => { $('#newpw').hidden = !$('#mkpw').checked; };
 const fresh = async quiet => { try { await load(quiet); } catch (e) { if (e.status === 401) { store.clear(); gate(e.message); } else if (quiet) toast(e.message); else { const b = el('div', 'empty'); b.append(el('b', '', 'Your posts did not load'), e.message); $('#list').replaceChildren(b); } } };
 $('#out').onclick = () => { store.clear(); cache.clear(); S = { queue: [], posted: [], failed: [] }; $('#list').replaceChildren(); gate(); };
 $('#reload').onclick = () => fresh();
@@ -306,7 +348,7 @@ addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && key && !$('#app').hidden && !$('#sheet').open) fresh(true); });
 setInterval(() => { if (!document.hidden && key && !$('#app').hidden && !$('#sheet').open) fresh(true); }, 60000);
 $('#rn').textContent = REPO.split('/')[1];
-$('#mk').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: 'Postify Live', description: 'Lets the Postify Live page schedule posts', target_name: REPO.split('/')[0], expires_in: '90', contents: 'write', actions: 'write' });
+$('#mk').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: 'Postify Live', description: 'Lets the Postify Live page schedule posts', target_name: REPO.split('/')[0], expires_in: '365', contents: 'write', actions: 'write' });
 key = store.get();
 if (key) enter().catch(e => { if ([401, 404].includes(e.status)) { store.clear(); gate(e.message); } else { $('#gate').hidden = true; $('#app').hidden = $('#bar').hidden = false; const b = el('div', 'empty'); b.append(el('b', '', 'Your posts did not load'), e.message); $('#list').replaceChildren(b); } }); else gate();
 }

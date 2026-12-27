@@ -28,12 +28,29 @@
     <img src="icon-192.png" alt="" width="64" height="64">
     <h1>Postify Live</h1>
     <p>Schedule posts for Instagram, Facebook and Threads from any phone or computer.</p>
+    <form id="passin" hidden>
+      <input type="text" name="username" value="Postify" autocomplete="username" hidden>
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <label class="check"><input type="checkbox" id="keep2" checked> Stay signed in on this device</label>
+      <button class="main" id="enter2">Sign in</button>
+      <button class="link" id="toKey" type="button">Forgot it, or the key expired? Use a GitHub key</button>
+    </form>
+    <p class="err" id="gateErr" role="alert" hidden></p>
+    <div id="keybox" hidden>
     <form id="signin">
       <label for="key">Your GitHub key</label>
       <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" required>
       <label class="check"><input type="checkbox" id="keep" checked> Stay signed in on this device</label>
-      <p class="err" id="gateErr" role="alert" hidden></p>
+      <label class="check"><input type="checkbox" id="mkpw" checked> Next time, sign in with a password</label>
+      <div id="newpw">
+        <label for="np">Your new password</label>
+        <textarea id="np" rows="2" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+        <div class="acts two"><button class="ghost" id="copy" type="button">Copy</button><button class="ghost" id="again" type="button">Suggest another</button></div>
+        <p>Save it somewhere safe. You can type your own, but make it long and hard to guess: the locked key is kept in your public repository, so the password is what protects your accounts.</p>
+      </div>
       <button class="main" id="enter">Sign in</button>
+      <button class="link" id="toPass" type="button" hidden>Use my password</button>
     </form>
     <details>
       <summary>How do I get a key?</summary>
@@ -43,8 +60,9 @@
         <li>Under <b>Permissions</b>, check that <b>Contents</b> and <b>Actions</b> say <b>Read and write</b>.</li>
         <li>Press <b>Generate token</b>, copy it and paste it above.</li>
       </ol>
-      <p>Treat the key like a password. It stays on this device and is sent only to GitHub. On a shared computer, untick “Stay signed in”.</p>
+      <p>Treat the key like a password. It is sent only to GitHub, and is stored on this device and, if you make a password, locked in your repository. On a shared computer, untick “Stay signed in”.</p>
     </details>
+    </div>
   </div>
 </main>
 
