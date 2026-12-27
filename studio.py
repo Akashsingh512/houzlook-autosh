@@ -379,7 +379,7 @@ def keys():
 
 
 def cf(path, k, data=None, ctype="application/json"):
-    r = urllib.request.Request(CF + k["account"] + path, data=data, headers={"Authorization": "Bearer " + k["token"], "Content-Type": ctype})
+    r = urllib.request.Request((CF + k["account"] + path).rstrip("/"), data=data, headers={"Authorization": "Bearer " + k["token"], "Content-Type": ctype})
     try:
         with urllib.request.urlopen(r, timeout=90) as x:
             raw, kind = x.read(30_000_000), x.headers.get("Content-Type", "")
@@ -398,11 +398,19 @@ def cf(path, k, data=None, ctype="application/json"):
 
 def save_keys(d):
     a, t = str(d.get("account") or "").strip().lower(), str(d.get("token") or "").strip()
-    if not re.fullmatch(r"[a-f0-9]{32}", a):
-        raise ValueError("The Account ID is 32 letters and numbers. Copy it again from Cloudflare.")
     if not re.fullmatch(r"[\w-]{20,200}", t):
         raise ValueError("That does not look like a Cloudflare key. Copy it again.")
-    k = {"account": a, "token": t}
+    m = re.search(r"(?<![a-z0-9])[a-f0-9]{32}(?![a-z0-9])", a)      # the ID itself, or a dash.cloudflare.com link that holds it
+    if a and not m:
+        raise ValueError("The Account ID is 32 letters and numbers. Copy it again from Cloudflare.")
+    if not m:
+        try:
+            own = [x["id"] for x in cf("", {"account": "", "token": t}).get("result") or []]
+        except ValueError:
+            own = []
+        if len(own) != 1:
+            raise ValueError("This key does not say which account it belongs to. Paste the Account ID too. It is on the same Cloudflare page.")
+    k = {"account": m[0] if m else own[0], "token": t}
     cf("/ai/models/search?per_page=1", k)
     _write(DATA / "keys.json", k)
 

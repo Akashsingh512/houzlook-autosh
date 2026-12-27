@@ -3,8 +3,8 @@ chrome.runtime.onInstalled.addListener(() => chrome.sidePanel.setPanelBehavior({
 chrome.runtime.onStartup.addListener(() => chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}));
 
 /* ---------- pictures for Postify's Create section ----------
-   On ChatGPT and Gemini the photo description is typed in for you (ai-site.js). You press Send yourself.
-   Then right-click the picture and choose "Send picture to Postify". Nothing is sent or read by itself. */
+   After you press ChatGPT or Gemini in Postify, the description is typed and sent for you (ai-site.js).
+   One click on "Use this picture in Postify" brings the picture back. The right-click menu does the same. */
 const POSTIFY = 'http://127.0.0.1:8765/api/studio/';
 const AI_SITES = ['https://chatgpt.com/*', 'https://gemini.google.com/*'];
 chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.removeAll(() => {
@@ -13,11 +13,16 @@ chrome.runtime.onInstalled.addListener(() => chrome.contextMenus.removeAll(() =>
 }));
 chrome.contextMenus.onClicked.addListener((info, tab) => sendPicture(info, tab));
 chrome.runtime.onMessage.addListener((m, from, reply) => {
+  if (m?.type === 'postify-take' && from.tab) { sendPicture({srcUrl: String(m.src || ''), frameId: from.frameId}, from.tab).then(j => { reply(j); if (!j.error) backToPostify(); }); return true; }
   if (m?.type !== 'postify-wanted') return;
   fetch(POSTIFY + 'ext_wanted', {method: 'POST', body: '{}'}).then(r => r.json()).then(reply, () => reply({}));
   return true;
 });
 
+async function backToPostify() {
+  const [t] = await chrome.tabs.query({url: 'http://127.0.0.1/*'}).then(a => a.filter(t => t.url.startsWith(new URL(POSTIFY).origin + '/')));
+  if (t) { await chrome.tabs.update(t.id, {active: true}); chrome.windows.update(t.windowId, {focused: true}); }
+}
 const say = (tab, text, bad) => chrome.scripting.executeScript({target: {tabId: tab.id}, args: [text, !!bad], func: (text, bad) => {
   document.getElementById('__postify_say')?.remove();
   const d = document.createElement('div');
