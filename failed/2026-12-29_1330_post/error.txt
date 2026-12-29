@@ -1,0 +1,1 @@
+pinterest: Pinterest API error on pins: 403 Apps with Trial access may not create Pins in production https://api.pinterest.com - use API Sandbox https://api-sandbox.pinterest.com instead.
