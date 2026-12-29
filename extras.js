@@ -2,7 +2,7 @@
    platforms without an API, and the email Newsletter builder. Loaded by ui.html; uses its helpers ($, api, ic, esc, toast, S). */
 
 /* ---------- platform connection cards ---------- */
-const XREDIR = k => `http://127.0.0.1:8765/oauth/${k}`;
+const XREDIR = k => `http://${k === 'pinterest' ? 'localhost' : '127.0.0.1'}:8765/oauth/${k}`;   // same as oauth_redirect in app.py
 const XPL = {
   pinterest: {title: 'Connect Pinterest', signin: 'Sign in with Pinterest',
     sub: 'Every pin links back to your website, so it brings visitors for months. Needs a Pinterest business account.',

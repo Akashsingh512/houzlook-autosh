@@ -957,7 +957,7 @@ OAUTH_CFG = {
 
 
 def oauth_redirect(kind):
-    return f"http://127.0.0.1:8765/oauth/{kind}"
+    return f"http://{'localhost' if kind == 'pinterest' else '127.0.0.1'}:8765/oauth/{kind}"   # Pinterest refuses 127.0.0.1
 
 
 def oauth_start(d, kind):
