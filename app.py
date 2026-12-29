@@ -1076,16 +1076,30 @@ def http_json(url, data=None, headers=None, method=None):
 def pinterest_board(access_token, wanted="", base="https://api.pinterest.com/v5"):
     """Use the board named `wanted` (or the first board). If there are no boards, create one."""
     h = {"Authorization": f"Bearer {access_token}"}
-    boards = http_json(f"{base}/boards?page_size=100", headers=h).get("items", [])
-    for b in boards:
-        if wanted and (b["name"].lower() == wanted.lower() or b["id"] == wanted):
-            return b["id"], b["name"]
-    if boards and not wanted:
-        return boards[0]["id"], boards[0]["name"]
+    same = lambda s: re.sub(r"[\W_]+", "", s.lower())
+
+    def find():
+        boards = http_json(f"{base}/boards?page_size=100", headers=h).get("items", [])
+        for b in boards:
+            if wanted and (same(b["name"]) == same(wanted) or b["id"] == wanted):
+                return b["id"], b["name"]
+        return (boards[0]["id"], boards[0]["name"]) if boards and not wanted else None
+    if got := find():
+        return got
     name = wanted or "Houzlook Interiors"
-    b = http_json(f"{base}/boards", {"name": name, "description": "Interior design projects by Houzlook",
-                                                            "privacy": "PUBLIC"}, h)
-    return b["id"], b["name"]
+    try:
+        b = http_json(f"{base}/boards", {"name": name, "description": "Interior design projects by Houzlook",
+                                         "privacy": "PUBLIC"}, h)
+        return b["id"], b["name"]
+    except ValueError as e:
+        if "already have a board" not in str(e):
+            raise
+    for _ in range(4):   # a board made moments ago can be missing from Pinterest's list for a while
+        time.sleep(3)
+        if got := find():
+            return got
+    raise ValueError(f'the board "{name}" exists, but Pinterest is not listing it yet. If Pinterest already shows as '
+                     "connected in Settings, nothing more is needed. Otherwise wait a few minutes and sign in again")
 
 
 OAUTH1_CFG = {
