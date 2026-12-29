@@ -1,12 +1,13 @@
 {
-  "checked_at": "2026-12-29 02:05",
+  "checked_at": "2026-12-29 12:19",
   "ok": true,
   "problems": [],
   "connected": [
     "instagram",
     "facebook",
     "threads",
-    "youtube"
+    "youtube",
+    "pinterest"
   ],
   "token": {
     "preview": "EAA7ZA******************",
@@ -30,5 +31,10 @@
     "auto_refresh": false,
     "note": "Add the GH_ADMIN_TOKEN secret so this token renews itself. Otherwise it expires after 60 days."
   },
-  "extra": {}
+  "extra": {
+    "pinterest": {
+      "ok": true,
+      "user": "houzlookinterior"
+    }
+  }
 }
