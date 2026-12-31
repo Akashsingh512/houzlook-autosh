@@ -1,0 +1,12 @@
+{
+  "platforms": [
+    "instagram",
+    "facebook",
+    "threads"
+  ],
+  "done": {
+    "instagram": "18140132123502543",
+    "facebook": "2308569170076874",
+    "threads": "17896929216457026"
+  }
+}
